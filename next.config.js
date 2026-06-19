@@ -1,8 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  experimental: {
-    serverComponentsExternalPackages: ['@prisma/client', 'bcryptjs'],
-  },
+  serverExternalPackages: ['@prisma/client', 'bcryptjs'],
   // Do not force standalone output on Vercel; let the platform optimize the build
   // to avoid issues with native Prisma engines packaging.
   // output: 'standalone',

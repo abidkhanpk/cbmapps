@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import ActionRow from '@/app/components/actions/ActionRow'
 
-export default async function ActionsPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
+export default async function ActionsPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await searchParamsPromise
   const session = await getServerSession(getAuthOptions())
   if (!session?.user?.id) redirect('/login')
 

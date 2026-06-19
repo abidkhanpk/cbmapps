@@ -3,6 +3,7 @@ import getAuthOptions from '@/lib/auth/config'
 import prisma from '@/lib/db'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import Link from 'next/link'
 
 async function ensureDefaultCompany() {
   const company = await prisma.company.findFirst({})
@@ -10,7 +11,8 @@ async function ensureDefaultCompany() {
   return prisma.company.create({ data: { name: 'Default Company', code: 'DEF' } })
 }
 
-export default async function AssetsPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
+export default async function AssetsPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await searchParamsPromise
   const session = await getServerSession(getAuthOptions())
   if (!session?.user?.id) redirect('/login')
 
@@ -245,7 +247,7 @@ export default async function AssetsPage({ searchParams }: { searchParams?: Reco
           <div className="card">
             <div className="card-header d-flex justify-content-between align-items-center">
               <strong>Details</strong>
-              <a className="btn btn-sm btn-outline-secondary" href="/assets">Reset</a>
+              <Link className="btn btn-sm btn-outline-secondary" href="/assets">Reset</Link>
             </div>
             <div className="card-body">
               {!siteSel && (

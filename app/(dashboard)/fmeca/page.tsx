@@ -26,7 +26,8 @@ async function ensureDefaultCompany() {
   })
 }
 
-export default async function FmecaPage({ searchParams }: { searchParams?: { [key: string]: string | string[] | undefined } }) {
+export default async function FmecaPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
+  const searchParams = await searchParamsPromise
   const session = await getServerSession(getAuthOptions())
   if (!session?.user?.id) redirect('/login')
   const userId = (session.user as any).id as string

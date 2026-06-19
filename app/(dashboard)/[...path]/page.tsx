@@ -1,4 +1,5 @@
 import { getServerSession } from 'next-auth'
+import Link from 'next/link'
 import getAuthOptions from '@/lib/auth/config'
 import { AuditService } from '@/lib/services/audit'
 import TaskRow from '@/app/components/cm/TaskRow'
@@ -773,16 +774,17 @@ function NotFoundView({ path }: { path: string[] }) {
       <div className="alert alert-warning">
         The page <code>/{path.join('/')}</code> does not exist.
       </div>
-      <a className="btn btn-primary" href="/dashboard">
+      <Link className="btn btn-primary" href="/dashboard">
         <i className="bi bi-arrow-left me-2"></i>
         Back to Dashboard
-      </a>
+      </Link>
     </SectionContainer>
   );
 }
 
-export default async function Page({ params }: { params: { path: string[] } }) {
-  const segments = params.path || [];
+export default async function Page({ params }: { params: Promise<{ path: string[] }> }) {
+  const { path } = await params;
+  const segments = path || [];
   const [section, subsection] = segments;
 
   if (section === 'assets') return AssetsView();

@@ -22,7 +22,8 @@ async function ensureDefaultCompany() {
   return prisma.company.create({ data: { name: 'Default Company', code: 'DEF' } })
 }
 
-export default async function FmecaStudiesPage({ searchParams }: { searchParams?: { [key: string]: string | string[] | undefined } }) {
+export default async function FmecaStudiesPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
+  const searchParams = await searchParamsPromise
   const session = await getServerSession(getAuthOptions())
   if (!session?.user?.id) redirect('/login')
   const userId = (session.user as any).id as string

@@ -5,7 +5,8 @@ import { AuditService } from '@/lib/services/audit'
 
 export const metadata = { title: 'Audit Log | CBMAPPS' }
 
-export default async function AuditPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
+export default async function AuditPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await searchParamsPromise
   const session = await getServerSession(getAuthOptions())
   if (!session?.user?.id) redirect('/login')
 
