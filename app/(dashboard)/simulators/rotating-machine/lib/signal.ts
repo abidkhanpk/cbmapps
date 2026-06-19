@@ -123,12 +123,16 @@ export function composeHarmonics({
 
 export function resolveSensorPhase(sensor: Sensor): number {
   switch (sensor.location) {
-    case 'DE':
+    case 'MOTOR_DE':
       return 0
-    case 'NDE':
+    case 'MOTOR_NDE':
       return 15
-    case 'AX':
+    case 'COUPLING':
       return 90
+    case 'PUMP_DE':
+      return 30
+    case 'PUMP_NDE':
+      return 45
     case 'BASE':
       return 180
     default:
@@ -146,6 +150,7 @@ export function synthesizeSeries({
   sensor,
   noiseRms,
   rng,
+  locationGain = 1,
 }: {
   samples: number
   fs: number
@@ -156,6 +161,8 @@ export function synthesizeSeries({
   sensor: Sensor
   noiseRms: number
   rng: () => number
+  /** Per-location/axis response gain applied to all fault content (not noise). */
+  locationGain?: number
 }): Float32Array {
   const buffer = new Float32Array(samples)
   const sensorPhase = resolveSensorPhase(sensor)
@@ -198,7 +205,6 @@ export function synthesizeSeries({
       }
     })
 
-    const broadband = gaussianNoise(rng) * noiseRms
     impacts?.forEach(impact => {
       if (impact.axis && impact.axis !== sensor.axis && impact.axis !== 'AX') return
       const phase = (t * impact.frequencyHz) % 1
@@ -206,7 +212,11 @@ export function synthesizeSeries({
       const carrier = Math.sin(2 * Math.PI * impact.frequencyHz * t + rng() * Math.PI)
       value += impact.amplitude * envelope * carrier
     })
-    buffer[i] = value + broadband
+
+    // Fault content scales with the location response; sensor/broadband noise
+    // stays constant so distant points show a poorer signal-to-noise ratio.
+    const broadband = gaussianNoise(rng) * noiseRms
+    buffer[i] = value * locationGain + broadband
   }
 
   return buffer

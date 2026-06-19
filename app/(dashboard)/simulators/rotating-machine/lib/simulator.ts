@@ -4,6 +4,7 @@ import type {
   WorkerSynthesisRequest,
 } from '../types'
 import { buildFaultPlan } from './faults'
+import { locationResponse } from './response'
 import { computeStats, createRpmProfile, mulberry32, synthesizeSeries } from './signal'
 import { hilbertEnvelope } from './envelope'
 import { phaseLagFromTimeSeries } from './phase'
@@ -28,6 +29,7 @@ export function runSynthesisJob(
   const stats: Record<string, ReturnType<typeof computeStats>> = {}
 
   sensors.forEach(sensor => {
+    const locationGain = locationResponse(plan.response, sensor)
     const synthesised = synthesizeSeries({
       samples,
       fs: synthesis.fs,
@@ -38,6 +40,7 @@ export function runSynthesisJob(
       sensor,
       noiseRms: plan.broadbandRms + synthesis.noiseRms,
       rng,
+      locationGain,
     })
     time[sensor.id] = synthesised
     stats[sensor.id] = computeStats(synthesised)

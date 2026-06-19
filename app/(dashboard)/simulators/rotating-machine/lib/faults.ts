@@ -9,10 +9,14 @@ import type {
 } from '../types'
 import { calculateBearingFaults, ensureBearingGeometry, bearingFaultLabel } from './bearings'
 import { gearMeshFrequency } from './gears'
+import { responseProfileFor } from './response'
 import { rpmToHz } from './units'
 
+/** The spatial `response` profile is attached centrally in {@link buildFaultPlan}. */
+type FaultPlanSpec = Omit<FaultPlan, 'response'>
+
 interface FaultLibraryEntry extends FaultDescriptor {
-  buildPlan: (input: { machine: MachineConfig; fault: FaultConfig; sensors: Sensor[] }) => FaultPlan
+  buildPlan: (input: { machine: MachineConfig; fault: FaultConfig; sensors: Sensor[] }) => FaultPlanSpec
 }
 
 const BASE_AMPLITUDE = 9.81 // default 1 g
@@ -395,6 +399,7 @@ function bearingEntry(id: FaultId, label: string, key: 'bpfo' | 'bpfi' | 'bsf' |
 }
 
 export function buildFaultPlan(input: { machine: MachineConfig; fault: FaultConfig; sensors: Sensor[] }): FaultPlan {
+  const response = responseProfileFor(input.fault.id)
   const entry = faultLibrary[input.fault.id]
   if (!entry) {
     return {
@@ -402,9 +407,10 @@ export function buildFaultPlan(input: { machine: MachineConfig; fault: FaultConf
       broadbandRms: 0.05,
       markers: [],
       cue: { mode: 'whirl', description: 'Nominal', highlight: 'Healthy', color: '#22c55e' },
+      response,
     }
   }
-  return entry.buildPlan(input)
+  return { ...entry.buildPlan(input), response }
 }
 
 export const faultPresets = Object.values(faultLibrary).map(item => ({
