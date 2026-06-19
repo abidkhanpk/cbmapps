@@ -33,6 +33,7 @@ export default function RotatingMachineApp() {
   const playback = useSimulatorStore(state => state.playback)
   const results = useSimulatorStore(state => state.results)
   const busy = useSimulatorStore(state => state.busy)
+  const activeSensorId = useSimulatorStore(state => state.activeSensorId)
 
   // Stable setter functions
   const setResults = useSimulatorStore(state => state.setResults)
@@ -290,7 +291,7 @@ export default function RotatingMachineApp() {
       <div className="simulator-layout">
         <div className="simulator-top-grid">
           <ControlsPanel />
-          <MachineScene motion={results?.motion} sensors={sensors} exaggeration={playback.exaggeration} slowmo={playback.slowmo} />
+          <MachineScene motion={results?.motion} exaggeration={playback.exaggeration} slowmo={playback.slowmo} />
         </div>
         <div ref={chartRef} className="glass-panel flex flex-col gap-4 p-5">
           <div className="panel-header">
@@ -339,7 +340,14 @@ export default function RotatingMachineApp() {
             {waveformSeries.map(
               series =>
                 series.stats && (
-                  <div key={series.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <div
+                    key={series.id}
+                    className={`rounded-lg border p-3 ${
+                      series.id === activeSensorId
+                        ? 'border-sky-300 bg-sky-50 ring-1 ring-sky-200'
+                        : 'border-slate-100 bg-slate-50'
+                    }`}
+                  >
                     <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">{series.label}</p>
                     <p className="text-sm text-slate-600">RMS {series.stats.rms.toFixed(3)}</p>
                     <p className="text-sm text-slate-600">Pk {series.stats.peak.toFixed(3)}</p>

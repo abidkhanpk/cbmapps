@@ -7,7 +7,8 @@ This module implements an interactive rotating-machine vibration lab inside the 
 - Fault presets for unbalance, misalignment, looseness, bearings (BPFO/BPFI/BSF/FTF), gears, belts, resonance, and cavitation.
 - Deterministic signal synthesis (51.2 kHz default) executed in a dedicated Web Worker with seeded noise, harmonic/sideband models, and optional envelope demodulation.
 - FFT worker with windowing, averaging, velocity conversion, and peak markers shared with Recharts-based plots.
-- Fully interactive 3D machine (motor–coupling–rotor–bearings) with exaggeration, slow-motion playback, and animated phase arrows.
+- Fully interactive 3D machine (motor–coupling–pump on a baseplate, with a spinning impeller and an x-ray casing look) with exaggeration and slow-motion playback.
+- Movable sensors: click a measurement point on the model (Motor NDE/DE, Coupling, Pump DE/NDE, Base) to relocate the active sensor. A spatial/directional **response model** attenuates each fault by the sensor's distance from the fault source and its measurement axis, so the spectrum and time waveform change to match the fault being studied. The fault source is highlighted in the scene, and an accelerometer probe with a cable runs to a handheld analyzer.
 - CSV signal export and PNG chart snapshots for documentation or offline processing.
 - Zustand-powered UI state, keyboard shortcuts, and accessibility-friendly controls (aria labels, focusable sliders/buttons).
 - Vitest unit tests scoped to this module (`test:rotating-machine` script).
@@ -48,7 +49,8 @@ This executes Vitest with jsdom, covering numerical helpers and FFT verification
 
 - Add new fault recipes in `lib/faults.ts` (define harmonics, sidebands, impacts, badges, and animations).
 - Update `faultPresets` metadata for UI copy.
-- Sensors are configured in `hooks/useSimulatorStore.ts`. Each sensor needs an `id`, `location`, and axis; locations map to 3D positions in `MachineScene`.
+- Sensors are configured in `hooks/useSimulatorStore.ts`. Each sensor needs an `id`, `location`, and axis; locations map to clickable measurement points in `MachineScene`.
+- The per-location/axis response gain lives in `lib/response.ts`. Each fault is tagged with a `source` zone and `directivity` in `faultResponseProfiles`; `locationResponse` combines proximity-to-source with axis sensitivity. Tune these to change how a fault reads as the sensor is moved.
 - Workers exchange strongly typed payloads (see `types.ts`). When adding new analysis outputs, extend the worker payload types and update `RotatingMachineApp` to consume them.
 
 ## Accessibility & Shortcuts

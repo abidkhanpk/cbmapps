@@ -11,8 +11,11 @@ import { Accordion, Collapsible } from './Collapsible'
 const POW2_OPTIONS = [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
 const LOR_OPTIONS = POW2_OPTIONS.map(n => Math.round(n / 2.56))
 const LOCATION_OPTIONS: Array<{ label: string; value: SensorLocation }> = [
-  { label: 'DE', value: 'DE' },
-  { label: 'NDE', value: 'NDE' },
+  { label: 'Motor NDE', value: 'MOTOR_NDE' },
+  { label: 'Motor DE', value: 'MOTOR_DE' },
+  { label: 'Coupling', value: 'COUPLING' },
+  { label: 'Pump DE', value: 'PUMP_DE' },
+  { label: 'Pump NDE', value: 'PUMP_NDE' },
   { label: 'Base', value: 'BASE' },
 ]
 const AXIS_OPTIONS: Array<{ label: string; value: SensorAxis }> = [
@@ -27,7 +30,7 @@ const WINDOW_OPTIONS: Array<{ label: string; value: 'hanning' | 'hamming' | 'bla
 ]
 
 type SensorAxis = 'X' | 'Y' | 'Z'
-type SensorLocation = 'DE' | 'NDE' | 'BASE' | 'AX'
+type SensorLocation = 'MOTOR_NDE' | 'MOTOR_DE' | 'COUPLING' | 'PUMP_DE' | 'PUMP_NDE' | 'BASE'
 
 export function ControlsPanel() {
   const {
@@ -39,8 +42,11 @@ export function ControlsPanel() {
     setFault,
     setFaultId,
     sensors,
+    activeSensorId,
     addSensor,
     removeSensor,
+    setActiveSensor,
+    setSensorLocation,
     analysis,
     setAnalysis,
     synthesis,
@@ -80,7 +86,7 @@ export function ControlsPanel() {
   const handleAddSensor = () => {
     if (!canAddSensor) return
     const id = `sensor-${Date.now()}`
-    addSensor({ id, location: 'DE', axis: 'X', label: `Sensor ${sensors.length + 1}` })
+    addSensor({ id, location: 'MOTOR_DE', axis: 'X', label: `Sensor ${sensors.length + 1}` })
   }
 
   return (
@@ -176,7 +182,7 @@ export function ControlsPanel() {
         </Collapsible>
 
         <Collapsible id="sensors" title="Sensors" defaultOpen={false}>
-          <div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
             <span>Active sensors</span>
             <button
               type="button"
@@ -188,16 +194,35 @@ export function ControlsPanel() {
               Add
             </button>
           </div>
+          <p className="mb-3 text-[11px] font-medium text-slate-400">
+            Click a sensor to make it active, then click a measurement point on the 3D model to move it.
+          </p>
           <div className="space-y-3">
             {sensors.map(sensor => {
               const safeLocation = LOCATION_OPTIONS.some(option => option.value === sensor.location) ? sensor.location : 'BASE'
               const safeAxis = AXIS_OPTIONS.some(option => option.value === sensor.axis) ? sensor.axis : 'X'
+              const isActive = sensor.id === activeSensorId
               return (
-                <div key={sensor.id} className="rounded-lg border border-slate-200 p-3">
+                <div
+                  key={sensor.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveSensor(sensor.id)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      setActiveSensor(sensor.id)
+                    }
+                  }}
+                  className={`cursor-pointer rounded-lg border p-3 transition ${
+                    isActive ? 'border-sky-400 bg-sky-50/60 ring-1 ring-sky-300' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
                   <input
                     type="text"
                     value={sensor.label ?? ''}
+                    onClick={event => event.stopPropagation()}
                     onChange={event =>
                       useSimulatorStore.setState(state => ({
                         sensors: state.sensors.map(item =>
@@ -209,7 +234,10 @@ export function ControlsPanel() {
                   />
                   <button
                     type="button"
-                    onClick={() => removeSensor(sensor.id)}
+                    onClick={event => {
+                      event.stopPropagation()
+                      removeSensor(sensor.id)
+                    }}
                     aria-label="Remove sensor"
                     className="ml-2 text-slate-400 hover:text-rose-500"
                   >
@@ -220,13 +248,8 @@ export function ControlsPanel() {
                   <select
                     className="rounded-md border border-slate-200 px-2 py-1 text-sm"
                     value={safeLocation}
-                    onChange={event =>
-                      useSimulatorStore.setState(state => ({
-                        sensors: state.sensors.map(item =>
-                          item.id === sensor.id ? { ...item, location: event.target.value as SensorLocation } : item,
-                        ),
-                      }))
-                    }
+                    onClick={event => event.stopPropagation()}
+                    onChange={event => setSensorLocation(sensor.id, event.target.value as SensorLocation)}
                   >
                     {LOCATION_OPTIONS.map(option => (
                       <option key={option.value} value={option.value}>
@@ -237,6 +260,7 @@ export function ControlsPanel() {
                   <select
                     className="rounded-md border border-slate-200 px-2 py-1 text-sm"
                     value={safeAxis}
+                    onClick={event => event.stopPropagation()}
                     onChange={event =>
                       useSimulatorStore.setState(state => ({
                         sensors: state.sensors.map(item =>

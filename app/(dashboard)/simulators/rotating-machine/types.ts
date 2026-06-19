@@ -17,6 +17,37 @@ export type FaultId =
 
 export type SensorAxis = 'X' | 'Y' | 'Z'
 
+/**
+ * Physical measurement points along a motor–coupling–pump train. Sensors can be
+ * moved between these points; the response model attenuates each fault according
+ * to how far the point is from the fault source.
+ */
+export type MeasurementLocation =
+  | 'MOTOR_NDE'
+  | 'MOTOR_DE'
+  | 'COUPLING'
+  | 'PUMP_DE'
+  | 'PUMP_NDE'
+  | 'BASE'
+
+/** Where on the train a fault physically originates. */
+export type SourceZone =
+  | 'motor_nde_bearing'
+  | 'motor_rotor'
+  | 'motor_de_bearing'
+  | 'coupling'
+  | 'pump_de_bearing'
+  | 'pump_impeller'
+  | 'structure'
+
+/** Dominant direction in which a fault radiates energy. */
+export type Directivity = 'radial' | 'axial' | 'broad' | 'torsional'
+
+export interface ResponseProfile {
+  source: SourceZone
+  directivity: Directivity
+}
+
 export interface MachineConfig {
   rpm: number
   load: number
@@ -30,7 +61,7 @@ export interface MachineConfig {
 
 export interface Sensor {
   id: string
-  location: 'DE' | 'NDE' | 'AX' | 'BASE'
+  location: MeasurementLocation
   axis: SensorAxis
   label?: string
 }
@@ -169,6 +200,8 @@ export interface FaultPlan {
   markers: FaultMarker[]
   axialBias?: number
   modulationDepth?: number
+  /** How the fault radiates so per-location response can be modelled. */
+  response: ResponseProfile
 }
 
 export interface FaultDescriptor {

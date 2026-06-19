@@ -6,6 +6,7 @@ import type {
   AnalysisSettings,
   FaultConfig,
   MachineConfig,
+  MeasurementLocation,
   PlaybackSettings,
   Sensor,
   SimulationResults,
@@ -29,14 +30,16 @@ const shallowEqual = <T extends object>(a: T, b: T) => {
 }
 
 const defaultSensors: Sensor[] = [
-  { id: 'sensor-de-x', location: 'DE', axis: 'X', label: 'DE Horizontal' },
-  { id: 'sensor-nde-x', location: 'NDE', axis: 'X', label: 'NDE Horizontal' },
-  { id: 'sensor-base-z', location: 'BASE', axis: 'Z', label: 'Base Axial' },
+  { id: 'sensor-motor-de-x', location: 'MOTOR_DE', axis: 'X', label: 'Motor DE Horizontal' },
+  { id: 'sensor-pump-de-x', location: 'PUMP_DE', axis: 'X', label: 'Pump DE Horizontal' },
+  { id: 'sensor-coupling-z', location: 'COUPLING', axis: 'Z', label: 'Coupling Axial' },
 ]
 
 interface SimulatorState {
   machine: MachineConfig
   sensors: Sensor[]
+  /** Sensor currently being placed/moved in the 3D scene. */
+  activeSensorId: string
   fault: FaultConfig
   synthesis: SynthesisParams
   playback: PlaybackSettings
@@ -47,6 +50,8 @@ interface SimulatorState {
   setSensors: (sensors: Sensor[]) => void
   addSensor: (sensor: Sensor) => void
   removeSensor: (sensorId: string) => void
+  setActiveSensor: (sensorId: string) => void
+  setSensorLocation: (sensorId: string, location: MeasurementLocation) => void
   setFault: (update: Partial<FaultConfig>) => void
   setFaultId: (id: FaultId) => void
   setSynthesis: (update: Partial<SynthesisParams>) => void
@@ -101,6 +106,7 @@ const defaultAnalysis: AnalysisSettings = {
 export const useSimulatorStore = create<SimulatorState>((set, get) => ({
   machine: defaultMachine,
   sensors: defaultSensors,
+  activeSensorId: defaultSensors[0].id,
   fault: defaultFault,
   synthesis: defaultSynthesis,
   playback: defaultPlayback,
@@ -118,11 +124,22 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => ({
   addSensor: sensor =>
     set(state => {
       if (state.sensors.length >= 4) return state
-      return { sensors: [...state.sensors, sensor] }
+      return { sensors: [...state.sensors, sensor], activeSensorId: sensor.id }
     }),
   removeSensor: sensorId =>
+    set(state => {
+      const sensors = state.sensors.filter(sensor => sensor.id !== sensorId)
+      const activeSensorId =
+        state.activeSensorId === sensorId ? sensors[0]?.id ?? '' : state.activeSensorId
+      return { sensors, activeSensorId }
+    }),
+  setActiveSensor: sensorId => set({ activeSensorId: sensorId }),
+  setSensorLocation: (sensorId, location) =>
     set(state => ({
-      sensors: state.sensors.filter(sensor => sensor.id !== sensorId),
+      activeSensorId: sensorId,
+      sensors: state.sensors.map(sensor =>
+        sensor.id === sensorId ? { ...sensor, location } : sensor,
+      ),
     })),
   setFault: update =>
     set(state => {
@@ -174,6 +191,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => ({
     set({
       machine: defaultMachine,
       sensors: defaultSensors,
+      activeSensorId: defaultSensors[0].id,
       fault: defaultFault,
       synthesis: defaultSynthesis,
       playback: defaultPlayback,

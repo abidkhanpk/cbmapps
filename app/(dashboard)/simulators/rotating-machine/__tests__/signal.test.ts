@@ -23,7 +23,7 @@ describe('signal utilities', () => {
   it('synthesizeSeries responds to harmonic definitions', () => {
     const harmonics: HarmonicComponent[] = [{ order: 1, amplitude: 1, phaseDeg: 0 }]
     const rpmProfile = createRpmProfile({ rpm: 600, samples: 1024, fs: 1024 })
-    const sensor: Sensor = { id: 'test', location: 'DE', axis: 'X' }
+    const sensor: Sensor = { id: 'test', location: 'MOTOR_DE', axis: 'X' }
     const result = synthesizeSeries({
       samples: 1024,
       fs: 1024,
