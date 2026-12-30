@@ -1012,7 +1012,7 @@ export default function BalSimApp() {
                   </button>
                   <label
                     className="balsim-toggle"
-                    style={{ ...abs(4, 114, 76, 18), fontSize: 10.5 }}
+                    style={{ ...abs(4, 116, 76, 18), fontSize: 10.5 }}
                     title="Acceleration/deceleration. On: 8 s run-up, 20 s coast-down at 1x rate. Off: 3 s each way."
                   >
                     <input
@@ -1026,7 +1026,7 @@ export default function BalSimApp() {
                   {rampEnabled && (
                     <>
                       <div
-                        style={{ ...abs(4, 132, 76, 14), fontSize: 10.5 }}
+                        style={{ ...abs(4, 134, 76, 14), fontSize: 10.5 }}
                         title="Ramp rate: how fast acceleration/deceleration proceeds. Takes effect immediately, even mid-ramp."
                       >
                         Rate {rampRate.toFixed(1)}x
@@ -1034,7 +1034,7 @@ export default function BalSimApp() {
                       <input
                         type="range"
                         className="balsim-slider"
-                        style={abs(4, 146, 76, 18)}
+                        style={abs(4, 148, 76, 18)}
                         min={0.2}
                         max={3}
                         step={0.1}
@@ -1050,10 +1050,10 @@ export default function BalSimApp() {
                 {/* SpeedPanel (10,180,83,80): modal-balancing speed
                     changes without leaving the Balance tab. */}
                 <div className="balsim-titled" style={abs(10, 180, 83, 90)}>
-                  <span className="balsim-titled-title">Speed</span>
+                  <span className="balsim-titled-title" style={{ top: 0 }}>Speed</span>
                   <SpinnerInput
                     className="balsim-spinner"
-                    style={abs(10, 24, 63, 26)}
+                    style={abs(10, 20, 63, 26)}
                     min={100}
                     max={7200}
                     step={10}
