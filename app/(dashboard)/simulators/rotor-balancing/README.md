@@ -91,7 +91,10 @@ zeta is set by the Flexible rotor slider (Low-High, 1%-15%, default
 mass/Fn line. A speed spinner in the Balance tab supports modal runs
 just below each critical without erasing the job; it recomputes
 bearing impedance at the new speed and does not regenerate the
-initial unbalance. Overhung flexible physics (cantilever modes,
+initial unbalance. The sketch shows the rotor body itself flexing
+(mode 1 arch, mode 2 S-shape, oscillating at modal phase, amplitude
+weighted by in-phase/out-of-phase force split; Flexing toggle).
+Overhung flexible physics (cantilever modes,
 gyroscopic splitting) is a possible later phase.
 
 Run-up/coast-down ramp (toggle in the Balance tab Speed panel): on =

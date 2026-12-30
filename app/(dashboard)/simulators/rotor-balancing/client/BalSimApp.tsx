@@ -17,6 +17,7 @@ import HelpDialog from "../components/HelpDialog";
 import ReportDialog from "../components/ReportDialog";
 import type { BalancingReportData } from "../lib/reportPdf";
 import {
+  flexAmplitudes,
   isFlexibleBranch,
   naturalFrequencies,
   zeta2FromZeta1,
@@ -67,6 +68,7 @@ export default function BalSimApp() {
   // set in Set up only, frozen once the job starts.
   const [zetaPercent, setZetaPercent] = useState(ZETA_DEFAULT_PERCENT);
   const [showMassFn, setShowMassFn] = useState(true);
+  const [showFlex, setShowFlex] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   // Run-up / coast-down ramp and pinned vibration capture.
   const [actualSpeed, setActualSpeed] = useState(0);
@@ -760,9 +762,22 @@ export default function BalSimApp() {
           <div style={abs(70, 5, 73)} className="balsim-label">
             Front view
           </div>
-          <div style={abs(510, 5, 73)} className="balsim-label">
+          <div style={abs(462, 5, 73)} className="balsim-label">
             Side view
           </div>
+          <label
+            className="balsim-toggle"
+            style={abs(552, 2, 92, 18)}
+            title="Show the rotor flexing in its mode shapes in the flexible regime"
+          >
+            <input
+              type="checkbox"
+              checked={showFlex}
+              onChange={(e) => setShowFlex(e.target.checked)}
+            />
+            <span className="balsim-toggle-track" />
+            Flexing
+          </label>
           <div style={abs(6, 21, 638, 220)}>
             <RotorSketch
               rotor={rotor}
@@ -770,6 +785,15 @@ export default function BalSimApp() {
               selectedMassIndex={selectedMassIndex}
               drawingAngle={drawingAngle}
               turningSense={turningSense}
+              flex={
+                showFlex && phase !== "stopped"
+                  ? flexAmplitudes(rotor, actualSpeed / 60.0, {
+                      overhung: rotor.isOverHung(),
+                      mountStiffnessSlider: mountStiffness,
+                      zeta1: zetaPercent / 100.0,
+                    })
+                  : null
+              }
             />
           </div>
           <label className="balsim-toggle" style={abs(10, 240, 178, 18)}>
