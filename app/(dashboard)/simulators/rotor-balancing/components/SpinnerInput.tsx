@@ -22,6 +22,7 @@ interface Props {
   title?: string;
   autoFocus?: boolean;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export default function SpinnerInput({
@@ -35,6 +36,7 @@ export default function SpinnerInput({
   title,
   autoFocus,
   ariaLabel,
+  disabled,
 }: Props) {
   // null = not editing, display the committed value
   const [text, setText] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export default function SpinnerInput({
         title={title}
         autoFocus={autoFocus}
         aria-label={ariaLabel}
+        disabled={disabled}
         value={text ?? String(value)}
         onChange={(e) => setText(e.target.value)}
         onBlur={commitText}
@@ -100,6 +103,7 @@ export default function SpinnerInput({
           type="button"
           tabIndex={-1}
           aria-label="Next value"
+          disabled={disabled}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => stepBy(1)}
         >
@@ -109,6 +113,7 @@ export default function SpinnerInput({
           type="button"
           tabIndex={-1}
           aria-label="Previous value"
+          disabled={disabled}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => stepBy(-1)}
         >

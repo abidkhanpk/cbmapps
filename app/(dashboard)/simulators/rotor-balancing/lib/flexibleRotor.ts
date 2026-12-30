@@ -1,0 +1,187 @@
+// Flexible-rotor branch for the Rotor Balancing Simulator.
+//
+// Two-degree-of-freedom modal model for a centre-hung rotor: two
+// bearing-plane masses (M/2 each) on mount springs (Mount stiffness
+// slider) coupled by shaft stiffness (bearing separation). Mode 1 is
+// in-phase at the bearings, mode 2 out-of-phase. These are lumped
+// bearing-plane modes (the soft-support bounce/rocking regime), not
+// shaft bending shapes; see the module README and the in-app help.
+//
+// Branch rule (Abid, Dec 30 2026): at or below 0.80 * Fn1, and always
+// for overhung mounting, the exact original rigid code path runs and
+// nothing in this file affects the readings. Only beyond that check
+// does the flexible branch below apply modal factors to the in-phase
+// and out-of-phase force components.
+import { Complex } from "./Complex";
+import type { RigidRotor } from "./RigidRotor";
+
+// Calibration: default rotor (241.715 kg, bearing separation 1.0 m) at
+// mount slider 50 gives Fn1 = 50 Hz and Fn2 = 72 Hz, so the default
+// setup at 1800 rpm (30 Hz) stays in the rigid branch.
+const REFERENCE_MASS_KG = 241.71544365996223;
+const REFERENCE_PLANE_MASS_KG = REFERENCE_MASS_KG / 2.0;
+const MOUNT_STIFFNESS_REF_N_PER_M =
+  REFERENCE_PLANE_MASS_KG * Math.pow(2.0 * Math.PI * 50.0, 2);
+const SHAFT_COUPLING_REF_N_PER_M =
+  (REFERENCE_PLANE_MASS_KG *
+    (Math.pow(2.0 * Math.PI * 72.0, 2) - Math.pow(2.0 * Math.PI * 50.0, 2))) /
+  2.0;
+
+// Mount slider 0..100 maps logarithmically to mount stiffness:
+// soft-to-rigid is a 25:1 stiffness range (5:1 in Fn1).
+const MOUNT_STIFFNESS_RANGE = 25.0;
+
+// Second-mode damping is a fixed multiple of first-mode damping
+// (single zeta slider; Abid's pick 11B).
+export const ZETA2_MULTIPLIER = 1.5;
+export const ZETA_MIN_PERCENT = 1.0;
+export const ZETA_MAX_PERCENT = 15.0;
+export const ZETA_DEFAULT_PERCENT = 8.0;
+
+// Rigid branch holds at or below this fraction of Fn1 (the lower edge
+// of the ISO 21940-12 amplified-vibration range, 80-120% of Fn).
+export const RIGID_BRANCH_MAX_RATIO = 0.8;
+
+export interface NaturalFrequencies {
+  fn1Hz: number;
+  fn2Hz: number;
+}
+
+export function naturalFrequencies(
+  totalMassKg: number,
+  mountStiffnessSlider: number,
+  bearingSeparationM: number,
+): NaturalFrequencies {
+  const planeMass = totalMassKg / 2.0;
+  const level = mountStiffnessSlider / 100.0;
+  const mountStiffness =
+    MOUNT_STIFFNESS_REF_N_PER_M *
+    Math.pow(MOUNT_STIFFNESS_RANGE, level - 0.5);
+  // Shaft coupling stiffness falls with the cube of the span, as for a
+  // beam between the bearings.
+  const shaftCoupling =
+    SHAFT_COUPLING_REF_N_PER_M / Math.pow(bearingSeparationM, 3);
+  const fn1Hz = Math.sqrt(mountStiffness / planeMass) / (2.0 * Math.PI);
+  const fn2Hz =
+    Math.sqrt((mountStiffness + 2.0 * shaftCoupling) / planeMass) /
+    (2.0 * Math.PI);
+  return { fn1Hz, fn2Hz };
+}
+
+export function zeta2FromZeta1(zeta1: number): number {
+  return zeta1 * ZETA2_MULTIPLIER;
+}
+
+// The explicit branch check. Flexible physics applies only to a
+// centre-hung rotor running beyond 0.80 * Fn1.
+export function isFlexibleBranch(
+  overhung: boolean,
+  runningSpeedHz: number,
+  fn1Hz: number,
+): boolean {
+  return !overhung && runningSpeedHz > RIGID_BRANCH_MAX_RATIO * fn1Hz;
+}
+
+interface Cartesian {
+  re: number;
+  im: number;
+}
+
+function toCartesian(c: Complex): Cartesian {
+  const rad = (c.getAng() * Math.PI) / 180.0;
+  return { re: c.getMag() * Math.cos(rad), im: c.getMag() * Math.sin(rad) };
+}
+
+function fromCartesian(v: Cartesian): Complex {
+  const mag = Math.sqrt(v.re * v.re + v.im * v.im);
+  const ang = (Math.atan2(v.im, v.re) * 180.0) / Math.PI;
+  return new Complex(mag, ang);
+}
+
+function multiply(a: Cartesian, b: Cartesian): Cartesian {
+  return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re };
+}
+
+function divide(a: Cartesian, b: Cartesian): Cartesian {
+  const denom = b.re * b.re + b.im * b.im;
+  return {
+    re: (a.re * b.re + a.im * b.im) / denom,
+    im: (a.im * b.re - a.re * b.im) / denom,
+  };
+}
+
+// Modal dynamic factor for one mode at speed ratio r = f_run / Fn.
+// Blends from exactly 1 at r <= 0.80 (so the flexible branch meets the
+// rigid branch with no jump) to the standard unbalance response
+// r^2 / (1 - r^2 + i*2*zeta*r) at r >= 1: peak 1/(2*zeta) at Fn,
+// phase -90 degrees at Fn, approaching -180 degrees above it
+// (self-centring). Exported for tests and the help values.
+export function modalFactor(ratio: number, zeta: number): Complex {
+  let g: number;
+  if (ratio <= RIGID_BRANCH_MAX_RATIO) {
+    g = 0.0;
+  } else if (ratio >= 1.0) {
+    g = 1.0;
+  } else {
+    const t = (ratio - RIGID_BRANCH_MAX_RATIO) / (1.0 - RIGID_BRANCH_MAX_RATIO);
+    g = t * t * (3.0 - 2.0 * t);
+  }
+  const modal = divide(
+    { re: ratio * ratio, im: 0 },
+    { re: 1.0 - ratio * ratio, im: 2.0 * zeta * ratio },
+  );
+  return fromCartesian({
+    re: 1.0 - g + g * modal.re,
+    im: g * modal.im,
+  });
+}
+
+export interface FlexibleState {
+  overhung: boolean;
+  mountStiffnessSlider: number;
+  // First-mode damping ratio as a fraction (0.08 = 8%).
+  zeta1: number;
+}
+
+// Flexible-branch bearing displacement. The bearing force phasors are
+// split into in-phase (static/bounce) and out-of-phase (couple/rocking)
+// components; each is scaled by its mode's factor, then divided by the
+// same bearing impedance the rigid branch uses.
+export function flexibleVibration(
+  rotor: RigidRotor,
+  bearingNo: number,
+  opSpeedRadPerSec: number,
+  noiseFactor: number,
+  state: FlexibleState,
+): Complex {
+  const runningHz = opSpeedRadPerSec / (2.0 * Math.PI);
+  const { fn1Hz, fn2Hz } = naturalFrequencies(
+    rotor.getTotalMass(),
+    state.mountStiffnessSlider,
+    rotor.getBearingSeparation(),
+  );
+  const force1 = toCartesian(rotor.getBearingForce(1, opSpeedRadPerSec));
+  const force2 = toCartesian(rotor.getBearingForce(2, opSpeedRadPerSec));
+  const inPhase: Cartesian = {
+    re: (force1.re + force2.re) / 2.0,
+    im: (force1.im + force2.im) / 2.0,
+  };
+  const outOfPhase: Cartesian = {
+    re: (force1.re - force2.re) / 2.0,
+    im: (force1.im - force2.im) / 2.0,
+  };
+  const h1 = toCartesian(modalFactor(runningHz / fn1Hz, state.zeta1));
+  const h2 = toCartesian(
+    modalFactor(runningHz / fn2Hz, zeta2FromZeta1(state.zeta1)),
+  );
+  const sign = bearingNo === 1 ? 1.0 : -1.0;
+  const modalForce: Cartesian = {
+    re:
+      multiply(inPhase, h1).re + sign * multiply(outOfPhase, h2).re,
+    im:
+      multiply(inPhase, h1).im + sign * multiply(outOfPhase, h2).im,
+  };
+  const impedance = toCartesian(rotor.getBearingImpedance(bearingNo));
+  const vib = fromCartesian(divide(modalForce, impedance));
+  return rotor.applyMeasurementNoise(vib, noiseFactor);
+}

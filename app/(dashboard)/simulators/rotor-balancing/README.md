@@ -29,8 +29,10 @@ npm run dev        # then open /simulators/rotor-balancing
 npm run test:rotor-balancing
 ```
 
-Physics checks (hand-computed values from the Java formulas) and
-control value-retention regression checks, in `__tests__/`.
+Physics checks (hand-computed values from the Java formulas), control
+value-retention regression checks, and flexible-branch checks (Fn
+calibration, branch check, modal peak/phase, boundary continuity with
+the rigid branch), in `__tests__/`.
 
 ## Structure
 
@@ -60,8 +62,37 @@ control value-retention regression checks, in `__tests__/`.
   applet, with Java HALF_EVEN rounding.
 - `styles/balsim.css` — Nimbus look-and-feel approximated in CSS,
   scoped to `.balsim-page`.
+- `lib/flexibleRotor.ts` — flexible-rotor branch (see below).
+- `components/HelpDialog.tsx` — "?" help: single-plane, two-plane
+  rigid, and flexible/modal balancing.
 - `__tests__/physics.test.ts` — mechanical physics verification.
 - `__tests__/controls.test.ts` — control value-retention regression.
+- `__tests__/flexible.test.ts` — flexible model verification.
+
+## Flexible-rotor extension (Dec 30, 2026)
+
+Added on top of the exact port, behind an explicit branch check so the
+tested rigid behaviour is undisturbed: at or below 0.80 * Fn1, and
+always for overhung mounting, the original rigid code path runs
+exactly as ported. Beyond 0.80 * Fn1 (centre-hung only), a
+two-degree-of-freedom modal model applies: bearing-plane masses on
+mount springs (Mount stiffness slider, logarithmic 25:1 stiffness
+range) coupled by shaft stiffness (bearing separation, 1/L^3). Mode 1
+is in-phase at the bearings, mode 2 out-of-phase; these are lumped
+bearing-plane modes, not shaft bending shapes. Fn1/Fn2 are shown with
+the rotor mass under the diagram (one toggle for the whole line);
+default rotor at slider 50 gives Fn1 50 Hz, Fn2 72 Hz, so the default
+setup stays rigid. Larger rotor mass and/or softer mount bring one or
+both modes below 40 Hz. Modal factors blend from exactly 1 at
+0.80 * Fn to the standard unbalance response at Fn (peak 1/(2*zeta),
+phase -90 degrees at Fn, approaching -180 degrees above). Damping
+zeta is set by the Flexible rotor slider (Low-High, 1%-15%, default
+8%, Set up only); zeta2 = 1.5 * zeta1, both values shown on the
+mass/Fn line. A speed spinner in the Balance tab supports modal runs
+just below each critical without erasing the job; it recomputes
+bearing impedance at the new speed and does not regenerate the
+initial unbalance. Overhung flexible physics (cantilever modes,
+gyroscopic splitting) is a possible later phase.
 
 ## Fidelity notes
 

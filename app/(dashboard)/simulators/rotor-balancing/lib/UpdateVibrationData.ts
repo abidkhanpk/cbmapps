@@ -5,6 +5,12 @@
 // Java Color.RED/ORANGE/YELLOW/GREEN/WHITE are the AWT named colours.
 import { Complex } from "./Complex";
 import type { RigidRotor } from "./RigidRotor";
+import {
+  flexibleVibration,
+  isFlexibleBranch,
+  naturalFrequencies,
+  type FlexibleState,
+} from "./flexibleRotor";
 
 export interface VibrationLabelState {
   text: string;
@@ -40,7 +46,32 @@ export class UpdateVibrationData {
     private rotor: RigidRotor,
     private setB1Label: (s: VibrationLabelState) => void,
     private setB2Label: (s: VibrationLabelState) => void,
+    private getFlexibleState?: () => FlexibleState,
   ) {}
+
+  // The explicit rigid/flexible branch check. Rigid branch: the exact
+  // original getVibration path. Flexible branch: modal factors from
+  // lib/flexibleRotor.ts. Centre-hung only, beyond 0.80 * Fn1.
+  private bearingDisplacement(bearingNo: number, errorFactor: number): Complex {
+    const state = this.getFlexibleState?.();
+    if (state) {
+      const { fn1Hz } = naturalFrequencies(
+        this.rotor.getTotalMass(),
+        state.mountStiffnessSlider,
+        this.rotor.getBearingSeparation(),
+      );
+      if (isFlexibleBranch(state.overhung, this.opSpeed / (2.0 * Math.PI), fn1Hz)) {
+        return flexibleVibration(
+          this.rotor,
+          bearingNo,
+          this.opSpeed,
+          errorFactor,
+          state,
+        );
+      }
+    }
+    return this.rotor.getVibration(bearingNo, this.opSpeed, errorFactor);
+  }
 
   // UpdateVibrationDataClass.actionPerformed (300 ms Swing Timer)
   actionPerformed(): void {
@@ -53,7 +84,7 @@ export class UpdateVibrationData {
     this.type = this.getType();
     this.unit = this.getUnit();
 
-    this.vibD = this.rotor.getVibration(1, this.opSpeed, errorFactor);
+    this.vibD = this.bearingDisplacement(1, errorFactor);
     this.vibV = Complex.multiply(this.vibD, this.opSpeed);
     this.vibV.setAng(this.vibV.getAng() + 90.0);
     this.vibStringIso = "Left: zone ";
@@ -83,7 +114,7 @@ export class UpdateVibrationData {
     }
 
     this.vibString += ", Right: ";
-    this.vibD = this.rotor.getVibration(2, this.opSpeed, errorFactor);
+    this.vibD = this.bearingDisplacement(2, errorFactor);
     this.vibV = Complex.multiply(this.vibD, this.opSpeed);
     this.vibV.setAng(this.vibV.getAng() + 90.0);
     this.vibStringIso += ", Right: zone ";
