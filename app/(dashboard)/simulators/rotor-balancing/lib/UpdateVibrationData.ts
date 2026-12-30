@@ -9,6 +9,7 @@ import {
   flexibleVibration,
   isFlexibleBranch,
   naturalFrequencies,
+  rotorCentreU,
   type FlexibleState,
 } from "./flexibleRotor";
 
@@ -59,6 +60,7 @@ export class UpdateVibrationData {
         this.rotor.getTotalMass(),
         state.mountStiffnessSlider,
         this.rotor.getBearingSeparation(),
+        rotorCentreU(this.rotor),
       );
       if (isFlexibleBranch(state.overhung, this.opSpeed / (2.0 * Math.PI), fn1Hz)) {
         return flexibleVibration(

@@ -51,6 +51,8 @@ export function naturalFrequencies(
   totalMassKg: number,
   mountStiffnessSlider: number,
   bearingSeparationM: number,
+  // Rotor centre position between the bearings, 0..1 (0.5 = midspan).
+  centreU: number = 0.5,
 ): NaturalFrequencies {
   const planeMass = totalMassKg / 2.0;
   const level = mountStiffnessSlider / 100.0;
@@ -61,11 +63,39 @@ export function naturalFrequencies(
   // beam between the bearings.
   const shaftCoupling =
     SHAFT_COUPLING_REF_N_PER_M / Math.pow(bearingSeparationM, 3);
-  const fn1Hz = Math.sqrt(mountStiffness / planeMass) / (2.0 * Math.PI);
-  const fn2Hz =
+  let fn1Hz = Math.sqrt(mountStiffness / planeMass) / (2.0 * Math.PI);
+  let fn2Hz =
     Math.sqrt((mountStiffness + 2.0 * shaftCoupling) / planeMass) /
     (2.0 * Math.PI);
+  // Bearing span: a longer span is a more flexible shaft, so both
+  // criticals fall (mode 1 more than mode 2, whose coupling term
+  // already carries the span-cubed shaft stiffness). Exponents are
+  // between the support-bounce limit (no span effect) and the
+  // lumped-mass-on-beam limit (Fn proportional to span^-1.5).
+  fn1Hz *= Math.pow(bearingSeparationM, -0.75);
+  fn2Hz *= Math.pow(bearingSeparationM, -0.5);
+  // Axial position: modal participation follows the mode shape at the
+  // rotor centre. Moving the rotor off midspan toward a bearing puts
+  // its mass where mode 1 deflects less, raising Fn1; for mode 2 the
+  // centre starts at the node, so moving off centre lowers Fn2 from
+  // its midspan value. Factors are 1.0 at midspan (calibration point)
+  // and capped so extreme positions stay in a sane range.
+  const u = Math.min(0.95, Math.max(0.05, centreU));
+  const shape1 = Math.sin(Math.PI * u);
+  fn1Hz *= Math.min(1.35, 1.0 / Math.sqrt(shape1));
+  const shape2 = Math.abs(Math.sin(2.0 * Math.PI * u));
+  fn2Hz *= (1.08 - 0.16 * shape2) / 1.08;
+  // Modes must stay ordered and separated.
+  if (fn2Hz < fn1Hz * 1.15) fn2Hz = fn1Hz * 1.15;
   return { fn1Hz, fn2Hz };
+}
+
+// Rotor centre position between the bearings, for naturalFrequencies.
+export function rotorCentreU(rotor: RigidRotor): number {
+  return (
+    (rotor.getAxialPosition() + rotor.getWidth() / 2.0) /
+    rotor.getBearingSeparation()
+  );
 }
 
 export function zeta2FromZeta1(zeta1: number): number {
@@ -159,6 +189,7 @@ export function flexibleVibration(
     rotor.getTotalMass(),
     state.mountStiffnessSlider,
     rotor.getBearingSeparation(),
+    rotorCentreU(rotor),
   );
   const force1 = toCartesian(rotor.getBearingForce(1, opSpeedRadPerSec));
   const force2 = toCartesian(rotor.getBearingForce(2, opSpeedRadPerSec));
@@ -213,6 +244,7 @@ export function flexAmplitudes(
     rotor.getTotalMass(),
     state.mountStiffnessSlider,
     rotor.getBearingSeparation(),
+    rotorCentreU(rotor),
   );
   if (!isFlexibleBranch(state.overhung, runningSpeedHz, fn1Hz)) return zero;
   const omega = runningSpeedHz * 2.0 * Math.PI;
