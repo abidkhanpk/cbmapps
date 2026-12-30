@@ -1,0 +1,996 @@
+"use client";
+
+// Port of balsim.BalSim (decompiled BalSim.java): 670x600 applet area,
+// AbsoluteConstraints coordinates, tab flow, start/stop, log, report.
+// Method names below mirror the Java originals.
+import { useEffect, useRef, useState } from "react";
+import { RigidRotor } from "../lib/RigidRotor";
+import { ExcentricMass } from "../lib/ExcentricMass";
+import { UpdateClock } from "../lib/UpdateClock";
+import {
+  UpdateVibrationData,
+  type VibrationLabelState,
+} from "../lib/UpdateVibrationData";
+import { groupedNoDecimalFormat, hashOneDecimalFormat } from "../lib/DecimalFormat";
+import RotorSketch from "../components/RotorSketch";
+import MassAddDialog from "../components/MassAddDialog";
+import SpinnerInput from "../components/SpinnerInput";
+import { dialogKeyDown } from "../components/dialogKeyboard";
+
+// BalSim TIME_* simulated job-time additions (seconds)
+const TIME_START = 67;
+const TIME_STOP = 244;
+const TIME_ADD_MASS = 610;
+const TIME_REMOVE_MASS = 590;
+
+const VELOCITY_UNITS = ["mm/s rms", "mm/s pk", "ips rms", "ips pk"];
+const DISPLACEMENT_UNITS = ["μm pk", "μm pk-pk", "mil pk", "mil pk-pk"];
+
+function abs(x: number, y: number, w?: number, h?: number): React.CSSProperties {
+  return { position: "absolute", left: x, top: y, width: w, height: h };
+}
+
+// Java Double.toString for the report opspeed value
+function javaDouble(v: number): string {
+  return Number.isInteger(v) ? v.toFixed(1) : String(v);
+}
+
+export default function BalSimApp() {
+  const rotorRef = useRef<RigidRotor | null>(null);
+  if (!rotorRef.current) rotorRef.current = new RigidRotor();
+  const rotor = rotorRef.current;
+
+  const [, setTick] = useState(0);
+  const refresh = () => setTick((t) => t + 1);
+
+  const [tab, setTab] = useState(0);
+  const [jobStarted, setJobStarted] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [finishEnabled, setFinishEnabled] = useState(false);
+  const [drawMasses, setDrawMasses] = useState(false);
+  const [drawingAngle, setDrawingAngle] = useState(0);
+  const [turningSense, setTurningSense] = useState(1);
+  const [selectedMassIndex, setSelectedMassIndex] = useState(-1);
+
+  const [rotorType, setRotorType] = useState(0);
+  const [turnSenseIdx, setTurnSenseIdx] = useState(0);
+  const [unbalanceIdx, setUnbalanceIdx] = useState(0);
+  const [speed, setSpeed] = useState(1800.0);
+  const [mountStiffness, setMountStiffness] = useState(50);
+  const [lengthUnitsIdx, setLengthUnitsIdx] = useState(0);
+  const [massUnitsIdx, setMassUnitsIdx] = useState(0);
+  const [lengthFactor, setLengthFactor] = useState(100.0);
+
+  // Geometry slider values and read-only text field values (BalSim fields)
+  const [sliders, setSliders] = useState({ radius: 50, width: 50, sep: 100, axial: 25 });
+  const [tfs, setTfs] = useState({ radius: 50, width: 50, sep: 100, axial: 25 });
+
+  const [vibType, setVibType] = useState(0);
+  const [vibUnit, setVibUnit] = useState(0);
+  const [b1Label, setB1Label] = useState<VibrationLabelState>({
+    text: "--------",
+    background: "rgb(255,255,255)",
+  });
+  const [b2Label, setB2Label] = useState<VibrationLabelState>({
+    text: "--------",
+    background: "rgb(255,255,255)",
+  });
+  const [clockLabel, setClockLabel] = useState("00h 00m 00s");
+  const [log, setLog] = useState("");
+  const [dialog, setDialog] = useState<null | { maxAx: number; minRad: number; maxRad: number; key: number }>(null);
+  const [warningOpen, setWarningOpen] = useState(false);
+
+  // Mirrors for timer callbacks
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+  const vibTypeRef = useRef(vibType);
+  vibTypeRef.current = vibType;
+  const vibUnitRef = useRef(vibUnit);
+  vibUnitRef.current = vibUnit;
+  const turningSenseRef = useRef(turningSense);
+  turningSenseRef.current = turningSense;
+
+  const clockRef = useRef<UpdateClock | null>(null);
+  if (!clockRef.current) clockRef.current = new UpdateClock(setClockLabel);
+  const clock = clockRef.current;
+
+  const vibRef = useRef<UpdateVibrationData | null>(null);
+  if (!vibRef.current) {
+    vibRef.current = new UpdateVibrationData(
+      () => speedRef.current,
+      () => vibTypeRef.current,
+      () => vibUnitRef.current,
+      (unit) =>
+        (vibTypeRef.current === 0 ? VELOCITY_UNITS : DISPLACEMENT_UNITS)[unit],
+      rotor,
+      setB1Label,
+      setB2Label,
+    );
+  }
+  const updateVibrationData = vibRef.current;
+
+  const animateTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const vibTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(
+    () => () => {
+      if (animateTimer.current) clearInterval(animateTimer.current);
+      if (vibTimer.current) clearInterval(vibTimer.current);
+      clock.stop();
+    },
+    [clock],
+  );
+
+  const lengthUnits = lengthUnitsIdx === 0 ? "cm" : "in";
+
+  // BalSim.addLogItem: the timestamp is taken when the item is logged,
+  // before any simulated-time addition that follows the call (e.g.
+  // "Rotor start command" excludes TIME_START, "Weight removed"
+  // excludes TIME_REMOVE_MASS, exactly as the Java call order does).
+  const addLogItem = (logi: string) => {
+    const line = clock.getElapsedTime() + " " + logi + "\n";
+    setLog((prev) => prev + line);
+  };
+
+  // BalSim.resetBalanceJob
+  const resetBalanceJob = () => {
+    clock.stop();
+    while (rotor.getBalancingMassList().length > 0) {
+      rotor.removeExcentricMass(0);
+    }
+    setSelectedMassIndex(-1);
+    setFinishEnabled(false);
+    setLog("");
+    setJobStarted(false);
+    refresh();
+  };
+
+  // BalSim.tabbedPaneChanged. JTabbedPane fires its ChangeListener only
+  // when the selected tab actually changes, so re-clicking the current
+  // tab is a no-op (it must not regenerate the initial unbalance).
+  const tabbedPaneChanged = (index: number) => {
+    if (index === tab) return;
+    if (index === 0) {
+      setDrawMasses(false);
+      setDrawingAngle(0);
+      // The tab switches first and the modal warning appears over the
+      // Set up panel, as in the original.
+      setTab(0);
+      if (jobStarted) {
+        // changeSetupWarning(): Yes=0 resets, No=1 returns to Balance,
+        // closing the dialog (-1) also falls through to reset in the original.
+        setWarningOpen(true);
+        return;
+      }
+    } else if (index === 1) {
+      setDrawMasses(true);
+      setDrawingAngle(0);
+      const opSpeed = (speed * 2.0 * Math.PI) / 60.0;
+      if (!jobStarted) {
+        rotor.updateInitialUnbalance(unbalanceIdx, opSpeed);
+        rotor.updateBearingStiffness(mountStiffness / 100.0, opSpeed);
+        if (!clock.isRunning()) {
+          addLogItem("Balance job started!");
+          clock.start();
+        }
+      }
+      setTab(1);
+    } else {
+      setTab(2);
+    }
+    refresh();
+  };
+
+  // changeSetupWarning() answers. No = MainTabbedPane.setSelectedIndex(1),
+  // which fires tabbedPaneChanged for Balance: masses are drawn again.
+  // (Job already started, so no unbalance regeneration / clock restart.)
+  const warningAnswerNo = () => {
+    setWarningOpen(false);
+    setDrawMasses(true);
+    setDrawingAngle(0);
+    setTab(1);
+    refresh();
+  };
+  // Yes, and closing the dialog (-1), fall through to resetBalanceJob()
+  // and stay on Set up.
+  const warningAnswerYesOrClose = () => {
+    setWarningOpen(false);
+    resetBalanceJob();
+    setTab(0);
+  };
+  const warningDialogRef = useRef<HTMLDivElement | null>(null);
+
+  // Geometry slider handlers (BalSim.updateRadius/Width/BearingSeparation/AxialPosition)
+  const geometry = {
+    radius: {
+      min: Math.trunc(RigidRotor.MIN_RADIUS * lengthFactor),
+      max: Math.trunc(RigidRotor.MAX_RADIUS * lengthFactor),
+    },
+    width: {
+      min: Math.trunc(RigidRotor.MIN_WIDTH * lengthFactor),
+      max: Math.trunc(RigidRotor.MAX_WIDTH * lengthFactor),
+    },
+    sep: {
+      min: Math.trunc(RigidRotor.MIN_BEARING_SEPARATION * lengthFactor),
+      max: Math.trunc(RigidRotor.MAX_BEARING_SEPARATION * lengthFactor),
+    },
+    axial: {
+      min: Math.trunc(RigidRotor.MIN_AXIAL_START * lengthFactor),
+      max: Math.trunc(RigidRotor.MAX_AXIAL_START * lengthFactor),
+    },
+  };
+
+  const updateRadius = (value: number) => {
+    rotor.setRadius(value / lengthFactor);
+    setSliders((s) => ({ ...s, radius: Math.trunc(rotor.getRadius() * lengthFactor) }));
+    setTfs((t) => ({ ...t, radius: rotor.getRadius() * lengthFactor }));
+    refresh();
+  };
+  const updateWidth = (value: number) => {
+    rotor.setWidth(value / lengthFactor);
+    setSliders((s) => ({ ...s, width: Math.trunc(rotor.getWidth() * lengthFactor) }));
+    setTfs((t) => ({ ...t, width: Math.trunc(rotor.getWidth() * lengthFactor) }));
+    refresh();
+  };
+  const updateBearingSeparation = (value: number) => {
+    rotor.setBearingSeparation(value / lengthFactor);
+    setSliders((s) => ({
+      ...s,
+      sep: Math.trunc(rotor.getBearingSeparation() * lengthFactor),
+    }));
+    setTfs((t) => ({
+      ...t,
+      sep: Math.trunc(rotor.getBearingSeparation() * lengthFactor),
+    }));
+    refresh();
+  };
+  const updateAxialPosition = (value: number) => {
+    rotor.setAxialPosition(value / lengthFactor);
+    setSliders((s) => ({ ...s, axial: Math.trunc(rotor.getAxialPosition() * lengthFactor) }));
+    setTfs((t) => ({ ...t, axial: Math.trunc(rotor.getAxialPosition() * lengthFactor) }));
+    refresh();
+  };
+
+  // BalSim.updateRotorType (note: slider sync hard-codes *100 in the
+  // original and does not refresh the text fields; ported as-is)
+  const updateRotorType = (index: number) => {
+    setRotorType(index);
+    rotor.setOverHung(index !== 0);
+    const clampSlider = (v: number, min: number, max: number) =>
+      Math.min(max, Math.max(min, v));
+    setSliders((s) => ({
+      ...s,
+      axial: clampSlider(
+        Math.trunc(rotor.getAxialPosition() * 100.0),
+        geometry.axial.min,
+        geometry.axial.max,
+      ),
+      sep: clampSlider(
+        Math.trunc(rotor.getBearingSeparation() * 100.0),
+        geometry.sep.min,
+        geometry.sep.max,
+      ),
+    }));
+    refresh();
+  };
+
+  // BalSim.changeRotorTurningSense
+  const changeRotorTurningSense = (index: number) => {
+    setTurnSenseIdx(index);
+    setTurningSense(index === 0 ? 1 : -1);
+  };
+
+  // BalSim.changeLengthUnits
+  const changeLengthUnits = (index: number) => {
+    setLengthUnitsIdx(index);
+    const rad = tfs.radius / lengthFactor;
+    const wid = tfs.width / lengthFactor;
+    const sep = tfs.sep / lengthFactor;
+    const axi = tfs.axial / lengthFactor;
+    let newFactor: number;
+    let units: string;
+    if (index === 0) {
+      newFactor = 100.0;
+      units = "cm";
+    } else {
+      newFactor = 39.37007874015748;
+      units = "in";
+    }
+    setLengthFactor(newFactor);
+    setTfs({
+      radius: rad * newFactor,
+      width: wid * newFactor,
+      sep: sep * newFactor,
+      axial: axi * newFactor,
+    });
+    setSliders({
+      radius: Math.trunc(rad * newFactor),
+      width: Math.trunc(wid * newFactor),
+      sep: Math.trunc(sep * newFactor),
+      axial: Math.trunc(axi * newFactor),
+    });
+    ExcentricMass.setLengthUnits(units, newFactor);
+    refresh();
+  };
+
+  // BalSim.changeMassUnits
+  const changeMassUnits = (index: number) => {
+    setMassUnitsIdx(index);
+    if (index === 0) {
+      ExcentricMass.setMassUnits("g", 1000.0);
+    } else {
+      ExcentricMass.setMassUnits("oz", 35.273368606701936);
+    }
+    refresh();
+  };
+
+  // BalSim.updateRotorMassLB(true)
+  const rotorMassText = (() => {
+    const massFactor = massUnitsIdx === 0 ? 1.0 : 2.2046;
+    const units = massUnitsIdx === 0 ? " kg" : " lb";
+    return (
+      "Rotor mass: " + hashOneDecimalFormat(rotor.getTotalMass() * massFactor) + units
+    );
+  })();
+
+  // BalSim.addBalancingMass
+  const addBalancingMass = () => {
+    rotor.addExcentricMass(
+      new ExcentricMass(0.0, 0.0, rotor.getWidth() / 2.0, rotor.getRadius()),
+    );
+    setSelectedMassIndex(rotor.getBalancingMassList().length - 1);
+    setDialog({
+      maxAx: rotor.getWidth(),
+      minRad: RigidRotor.SK_SHAFT_RADIUS,
+      maxRad: rotor.getRadius(),
+      key: Date.now(),
+    });
+    refresh();
+  };
+
+  // BalSim.updateSelectedMassFromDialog
+  const updateSelectedMassFromDialog = (mass: ExcentricMass) => {
+    rotor.removeExcentricMass(rotor.getBalancingMassList().length - 1);
+    rotor.addExcentricMass(mass);
+    setSelectedMassIndex(rotor.getBalancingMassList().length - 1);
+    refresh();
+  };
+
+  // BalSim.confirmAddMassFromDialog
+  const confirmAddMassFromDialog = () => {
+    setDialog(null);
+    clock.addTime(TIME_ADD_MASS);
+    addLogItem(
+      "Weight added: " +
+        rotor.getBalancingMassList()[rotor.getBalancingMassList().length - 1].toString(),
+    );
+    setJobStarted(true);
+    refresh();
+  };
+
+  // BalSim.cancelAddMassFromDialog
+  const cancelAddMassFromDialog = () => {
+    rotor.removeExcentricMass(selectedMassIndex);
+    // JList clears its selection when the selected item is removed.
+    setSelectedMassIndex(-1);
+    setDialog(null);
+    refresh();
+  };
+
+  // BalSim.deleteBalancingMass
+  const deleteBalancingMass = () => {
+    const item = rotor.getBalancingMassList()[selectedMassIndex];
+    if (!item) return;
+    addLogItem("Weight removed, " + item.toString());
+    rotor.removeExcentricMass(selectedMassIndex);
+    // JList clears its selection when the selected item is removed;
+    // Remove with no selection then does nothing (guard above), as the
+    // original's caught ArrayIndexOutOfBoundsException does.
+    setSelectedMassIndex(-1);
+    clock.addTime(TIME_REMOVE_MASS);
+    refresh();
+  };
+
+  // BalSim.startRotor
+  const startRotor = () => {
+    setRunning(true);
+    setDrawMasses(false);
+    setDrawingAngle(0);
+    if (vibTimer.current) clearInterval(vibTimer.current);
+    vibTimer.current = setInterval(() => updateVibrationData.actionPerformed(), 300);
+    if (animateTimer.current) clearInterval(animateTimer.current);
+    // BalSim$AnimateRotorClass.actionPerformed, 20 ms timer
+    animateTimer.current = setInterval(() => {
+      setDrawingAngle(
+        (prev) =>
+          (prev +
+            (Math.PI / (30.0 - speedRef.current * 0.0025)) * turningSenseRef.current) %
+          (Math.PI * 2),
+      );
+    }, 20);
+    setJobStarted(true);
+    setFinishEnabled(true);
+    addLogItem("Rotor start command");
+    clock.addTime(TIME_START);
+    addLogItem("Rotor at speed, vibration " + updateVibrationData.getVib(0.5));
+    refresh();
+  };
+
+  // BalSim.stopRotor
+  const stopRotor = () => {
+    if (vibTimer.current) clearInterval(vibTimer.current);
+    if (animateTimer.current) clearInterval(animateTimer.current);
+    setRunning(false);
+    setB1Label({ text: "--------", background: "rgb(255,255,255)" });
+    setB2Label({ text: "--------", background: "rgb(255,255,255)" });
+    setDrawMasses(true);
+    setDrawingAngle(0);
+    clock.addTime(TIME_STOP);
+    addLogItem("Rotor stopped");
+    refresh();
+  };
+
+  // BalSim.changeVibrationType
+  const changeVibrationType = (index: number) => {
+    setVibType(index);
+    setVibUnit(0);
+  };
+
+  // BalSim.showReport
+  const showReport = () => {
+    let report = "?";
+    report += "type=";
+    report += rotor.isOverHung() ? "Overhung" : "Between bearings";
+    report += "*opspeed=" + javaDouble(speed) + " rpm";
+    report += "*finalvib=" + updateVibrationData.getVib(0.0);
+    report += "*finalvibiso=" + updateVibrationData.getVibIso(0.0);
+    while (rotor.getBalancingMassList().length > 0) {
+      rotor.removeExcentricMass(0);
+    }
+    setSelectedMassIndex(-1);
+    report += "*initvib=" + updateVibrationData.getVib(0.0);
+    report += "*initvibiso=" + updateVibrationData.getVibIso(0.0);
+    report += "*totaltime=" + clock.getElapsedTime();
+    report = report.split(" ").join("&nbsp;");
+    report = report.split("°").join("&deg;");
+    refresh();
+    // getAppletContext().showDocument(url, "_self")
+    window.location.href =
+      "http://onlinevib.yolasite.com/balancing-simulator-report.php" + report;
+  };
+
+  const masses = rotor.getBalancingMassList();
+
+  // LogTextArea.append autoscroll: follow only when log text is appended,
+  // not on every render (clock/vibration re-renders must not yank scroll).
+  const logRef = useRef<HTMLTextAreaElement | null>(null);
+  const prevLogLength = useRef(0);
+  useEffect(() => {
+    if (log.length > prevLogLength.current && logRef.current) {
+      logRef.current.scrollTop = logRef.current.scrollHeight;
+    }
+    prevLogLength.current = log.length;
+  }, [log]);
+
+  const geometryRow = (
+    label: string,
+    y: number,
+    sliderValue: number,
+    range: { min: number; max: number },
+    tfValue: number,
+    tooltip: string,
+    onChange: (v: number) => void,
+  ) => (
+    <>
+      <div style={abs(20, y, 130, 27)} className="balsim-label">
+        {label}
+      </div>
+      <input
+        type="range"
+        className="balsim-slider"
+        style={abs(150, y, 130, 27)}
+        min={range.min}
+        max={range.max}
+        step={1}
+        value={Math.min(range.max, Math.max(range.min, sliderValue))}
+        title={tooltip}
+        onChange={(e) => onChange(e.target.valueAsNumber)}
+      />
+      <input
+        type="text"
+        readOnly
+        className="balsim-geometry-tf"
+        style={abs(280, y, 40, 27)}
+        value={groupedNoDecimalFormat(tfValue)}
+      />
+      <div style={abs(320, y, 30, 27)} className="balsim-label">
+        {lengthUnits}
+      </div>
+    </>
+  );
+
+  return (
+    <main className="balsim-page">
+      <div className="balsim-applet">
+        {/* TitlePanel (0,0,670,30) */}
+        <div style={{ ...abs(0, 0, 670, 30), background: "rgb(125,151,184)" }}>
+          <div
+            style={{
+              ...abs(10, 0, 250, 30),
+              fontFamily: "'DejaVu Sans Condensed','DejaVu Sans',sans-serif",
+              fontSize: 20,
+              color: "rgb(255,255,255)",
+              lineHeight: "30px",
+            }}
+          >
+            Rotor Balancing Simulator
+          </div>
+        </div>
+
+        {/* SketchContainerPanel (10,40,650,260) */}
+        <div
+          style={{
+            ...abs(10, 40, 650, 260),
+            background: "rgb(255,255,255)",
+            border: "1px solid rgb(0,0,0)",
+            borderRadius: 6,
+            boxSizing: "border-box",
+          }}
+        >
+          {/* Labels as in the original: Front view left, Side view right */}
+          <div style={abs(70, 5, 73)} className="balsim-label">
+            Front view
+          </div>
+          <div style={abs(510, 5, 73)} className="balsim-label">
+            Side view
+          </div>
+          <div style={abs(6, 21, 638, 220)}>
+            <RotorSketch
+              rotor={rotor}
+              drawMasses={drawMasses}
+              selectedMassIndex={selectedMassIndex}
+              drawingAngle={drawingAngle}
+              turningSense={turningSense}
+            />
+          </div>
+          <div
+            style={{
+              ...abs(210, 243, 430, 15),
+              color: "rgb(51,51,51)",
+              textAlign: "right",
+              fontSize: 12,
+            }}
+          >
+            {rotorMassText}
+          </div>
+        </div>
+
+        {/* MainTabbedPane (0,300,670,300) */}
+        <div style={abs(0, 300, 670, 300)}>
+          <div className="balsim-tabs">
+            {["Set up", "Balance", "Log and report"].map((title, i) => (
+              <button
+                key={title}
+                className={"balsim-tab" + (tab === i ? " balsim-tab-selected" : "")}
+                disabled={running && i !== 1}
+                onClick={() => tabbedPaneChanged(i)}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+          <div className="balsim-tab-body">
+            {tab === 0 && (
+              <>
+                {/* RotorGeometryPanel (10,10,360,190) */}
+                <div className="balsim-titled" style={abs(10, 10, 360, 190)}>
+                  <span className="balsim-titled-title">Rotor Geometry</span>
+                  <div style={abs(20, 30, 80, 20)} className="balsim-label">
+                    Mounting
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(150, 30, 170, 20)}
+                    value={rotorType}
+                    onChange={(e) => updateRotorType(e.target.selectedIndex)}
+                  >
+                    <option value={0}>Between bearings</option>
+                    <option value={1}>Overhung</option>
+                  </select>
+                  {geometryRow("Radius", 60, sliders.radius, geometry.radius, tfs.radius, "Rotor radius", updateRadius)}
+                  {geometryRow("Width", 90, sliders.width, geometry.width, tfs.width, "Rotor width", updateWidth)}
+                  {geometryRow("Bearing separation", 120, sliders.sep, geometry.sep, tfs.sep, "Distance between bearings", updateBearingSeparation)}
+                  {geometryRow("Axial position", 150, sliders.axial, geometry.axial, tfs.axial, "Axial position of the rotor relative to left bearing", updateAxialPosition)}
+                </div>
+
+                {/* OpConditionsPanel (380,10,280,180) */}
+                <div className="balsim-titled" style={abs(380, 10, 280, 180)}>
+                  <span className="balsim-titled-title">Operating conditions</span>
+                  <div style={abs(20, 30, 150, 26)} className="balsim-label">
+                    Operating speed [rpm]
+                  </div>
+                  <SpinnerInput
+                    className="balsim-spinner"
+                    style={abs(180, 30, 80, 26)}
+                    min={600}
+                    max={7200}
+                    step={1}
+                    value={speed}
+                    title="Operating speed in revolutions per minute"
+                    ariaLabel="Operating speed in revolutions per minute"
+                    onCommit={setSpeed}
+                  />
+                  <div style={abs(20, 70, 100, 20)} className="balsim-label">
+                    Turning sense
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(140, 70, 120, 20)}
+                    value={turnSenseIdx}
+                    title="Turning sense as viewed from the right"
+                    onChange={(e) => changeRotorTurningSense(e.target.selectedIndex)}
+                  >
+                    <option value={0}>C.W.</option>
+                    <option value={1}>C.C.W.</option>
+                  </select>
+                  <div style={abs(20, 100, 110, 20)} className="balsim-label">
+                    Initial unbalance
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(140, 100, 120, 20)}
+                    value={unbalanceIdx}
+                    title={
+                      "Initial unbalance of the rotor. \n\nNote: in an overhung rotor, even a pure static unbalance \nwill cause out-of-phase vibration readings at the bearings."
+                    }
+                    onChange={(e) => setUnbalanceIdx(e.target.selectedIndex)}
+                  >
+                    <option value={0}>Static</option>
+                    <option value={1}>Dynamic</option>
+                  </select>
+                  <div style={abs(20, 130, 100, 40)} className="balsim-label">
+                    Mount stiffness
+                  </div>
+                  <div style={abs(140, 130, 120, 40)}>
+                    <input
+                      type="range"
+                      className="balsim-slider"
+                      style={{ width: 120 }}
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={mountStiffness}
+                      title="Total bearing and foundation stiffness"
+                      onChange={(e) => setMountStiffness(e.target.valueAsNumber)}
+                    />
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: 11,
+                        marginTop: -2,
+                      }}
+                    >
+                      <span>Soft</span>
+                      <span>Rigid</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* unitsPanel (10,200,360,60) */}
+                <div className="balsim-titled" style={abs(10, 200, 360, 60)}>
+                  <span className="balsim-titled-title">Units</span>
+                  <div style={abs(30, 20, 60, 24)} className="balsim-label">
+                    Length
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(80, 20, 80, 24)}
+                    value={lengthUnitsIdx}
+                    title="Length units to use"
+                    onChange={(e) => changeLengthUnits(e.target.selectedIndex)}
+                  >
+                    <option value={0}>cm</option>
+                    <option value={1}>in</option>
+                  </select>
+                  <div style={abs(200, 20, 50, 24)} className="balsim-label">
+                    Mass
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(240, 20, 80, 24)}
+                    value={massUnitsIdx}
+                    title="Mass/weight units to use"
+                    onChange={(e) => changeMassUnits(e.target.selectedIndex)}
+                  >
+                    <option value={0}>gram</option>
+                    <option value={1}>oz</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {tab === 1 && (
+              <>
+                {/* ControlsPanel (10,10,-,170) */}
+                <div className="balsim-titled" style={abs(10, 10, 83, 170)}>
+                  <span className="balsim-titled-title">Controls</span>
+                  <button
+                    className="balsim-button"
+                    style={{ ...abs(12, 24, 59, 50), background: "rgb(0,164,0)" }}
+                    title="Start simulation"
+                    disabled={running}
+                    onClick={startRotor}
+                  >
+                    Start
+                  </button>
+                  <button
+                    className="balsim-button"
+                    style={{ ...abs(12, 92, 59, 50), background: "rgb(164,0,0)" }}
+                    title="Stop simulation"
+                    disabled={!running}
+                    onClick={stopRotor}
+                  >
+                    Stop
+                  </button>
+                </div>
+
+                {/* BalancingMassPanel (100,10,300,250) */}
+                <div className="balsim-titled" style={abs(100, 10, 300, 250)}>
+                  <span className="balsim-titled-title">Balancing weights</span>
+                  <div
+                    className={"balsim-list" + (running ? " balsim-list-disabled" : "")}
+                    style={abs(10, 20, 280, 180)}
+                    role="listbox"
+                    aria-label="Balancing weights"
+                    tabIndex={running ? -1 : 0}
+                    onKeyDown={(e) => {
+                      // JList arrow-key selection
+                      if (running || masses.length === 0) return;
+                      let next: number | null = null;
+                      if (e.key === "ArrowDown") {
+                        next = Math.min(masses.length - 1, selectedMassIndex + 1);
+                      } else if (e.key === "ArrowUp") {
+                        next =
+                          selectedMassIndex < 0
+                            ? masses.length - 1
+                            : Math.max(0, selectedMassIndex - 1);
+                      } else if (e.key === "Home") {
+                        next = 0;
+                      } else if (e.key === "End") {
+                        next = masses.length - 1;
+                      }
+                      if (next !== null) {
+                        e.preventDefault();
+                        setSelectedMassIndex(next);
+                        refresh();
+                      }
+                    }}
+                  >
+                    {masses.map((m, i) => (
+                      <div
+                        key={i}
+                        role="option"
+                        aria-selected={i === selectedMassIndex}
+                        className={
+                          "balsim-list-item" +
+                          (i === selectedMassIndex ? " balsim-list-item-selected" : "")
+                        }
+                        onClick={() => {
+                          if (!running) {
+                            setSelectedMassIndex(i);
+                            refresh();
+                          }
+                        }}
+                      >
+                        {m.toString()}
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    className="balsim-button"
+                    style={abs(50, 210, 90, 25)}
+                    disabled={running}
+                    onClick={addBalancingMass}
+                  >
+                    Add...
+                  </button>
+                  <button
+                    className="balsim-button"
+                    style={abs(160, 210, 90, 25)}
+                    disabled={running}
+                    onClick={deleteBalancingMass}
+                  >
+                    Remove
+                  </button>
+                </div>
+
+                {/* Vibration measurement panel (410,10,250,160) */}
+                <div className="balsim-titled" style={abs(410, 10, 250, 160)}>
+                  <span className="balsim-titled-title">Vibration measurement</span>
+                  <div
+                    style={{
+                      ...abs(40, 20, 60, 20),
+                      fontFamily: "'DejaVu Sans',sans-serif",
+                      fontWeight: "bold",
+                      fontSize: 14,
+                      textAlign: "center",
+                    }}
+                  >
+                    Left
+                  </div>
+                  <div
+                    style={{
+                      ...abs(150, 20, 60, 20),
+                      fontFamily: "'DejaVu Sans',sans-serif",
+                      fontWeight: "bold",
+                      fontSize: 14,
+                      textAlign: "center",
+                    }}
+                  >
+                    Right
+                  </div>
+                  <div
+                    className="balsim-vib-label"
+                    style={{ ...abs(20, 40, 100, 30), background: b1Label.background }}
+                  >
+                    {b1Label.text}
+                  </div>
+                  <div
+                    className="balsim-vib-label"
+                    style={{ ...abs(130, 40, 100, 30), background: b2Label.background }}
+                  >
+                    {b2Label.text}
+                  </div>
+                  <div style={abs(20, 90, 80, 20)} className="balsim-label">
+                    Measure
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(100, 90, 130, 20)}
+                    value={vibType}
+                    onChange={(e) => changeVibrationType(e.target.selectedIndex)}
+                  >
+                    <option value={0}>Velocity</option>
+                    <option value={1}>Displacement</option>
+                  </select>
+                  <div style={abs(20, 120, 80, 20)} className="balsim-label">
+                    Units
+                  </div>
+                  <select
+                    className="balsim-combo"
+                    style={abs(100, 120, 130, 20)}
+                    value={vibUnit}
+                    onChange={(e) => setVibUnit(e.target.selectedIndex)}
+                  >
+                    {(vibType === 0 ? VELOCITY_UNITS : DISPLACEMENT_UNITS).map((u, i) => (
+                      <option key={u} value={i}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* ClockPanel (410,180,250,80) */}
+                <div className="balsim-titled" style={abs(410, 180, 250, 80)}>
+                  <span className="balsim-titled-title">Elapsed time</span>
+                  <div
+                    style={{
+                      ...abs(12, 20, 226, 41),
+                      fontFamily: "'DejaVu Sans',sans-serif",
+                      fontSize: 24,
+                      textAlign: "center",
+                      lineHeight: "41px",
+                    }}
+                  >
+                    {clockLabel}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 2 && (
+              <>
+                {/* LogPanel: LogTextArea + FinishButton */}
+                <textarea
+                  className="balsim-log"
+                  style={abs(12, 10, 636, 200)}
+                  readOnly
+                  value={log}
+                  ref={logRef}
+                />
+                <button
+                  className="balsim-button"
+                  style={{
+                    ...abs(225, 218, 219, 25),
+                    background: "rgb(102,153,255)",
+                  }}
+                  title="Finish the balancing job and view the report"
+                  disabled={!finishEnabled}
+                  onClick={showReport}
+                >
+                  Finish and get report
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {dialog && (
+          <MassAddDialog
+            key={dialog.key}
+            maxAx={dialog.maxAx}
+            minRad={dialog.minRad}
+            maxRad={dialog.maxRad}
+            onUpdateMass={updateSelectedMassFromDialog}
+            onConfirm={confirmAddMassFromDialog}
+            onCancel={cancelAddMassFromDialog}
+            onClose={() => setDialog(null)}
+          />
+        )}
+
+        {warningOpen && (
+          <div
+            className="balsim-dialog-overlay"
+            onKeyDown={(e) => {
+              // JOptionPane: Escape closes the dialog (-1 = reset path);
+              // Enter activates the default button (Yes) unless focus is
+              // on another button, whose native Enter handling applies.
+              if (
+                e.key === "Enter" &&
+                !(e.target instanceof HTMLButtonElement)
+              ) {
+                e.preventDefault();
+                warningAnswerYesOrClose();
+                return;
+              }
+              dialogKeyDown(e, warningDialogRef, warningAnswerYesOrClose);
+            }}
+          >
+            <div
+              className="balsim-dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="Warning"
+              ref={warningDialogRef}
+            >
+              <div className="balsim-dialog-title">
+                <span>Warning</span>
+                <button
+                  className="balsim-dialog-close"
+                  aria-label="Close"
+                  onClick={warningAnswerYesOrClose}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="balsim-dialog-body">
+                <p style={{ whiteSpace: "pre-line", margin: "4px 0 14px" }}>
+                  {
+                    "Returning to set-up will erase your progress \n and generate a new initial unbalance for the rotor. \n\nAre you sure you want to return?"
+                  }
+                </p>
+                <div className="balsim-dialog-buttons">
+                  <button
+                    className="balsim-button"
+                    style={{ width: 80 }}
+                    autoFocus
+                    onClick={warningAnswerYesOrClose}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    className="balsim-button"
+                    style={{ width: 80 }}
+                    onClick={warningAnswerNo}
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
