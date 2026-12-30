@@ -157,12 +157,13 @@ export default function RotorSketch({
     const centreU = (AxialStart + Width / 2.0) / BearingSeparation;
     const centreDy = flexing ? deflect(PED_W + AxialStart + Width / 2.0) : 0;
     const centreDx = flexing
-      ? flex.mode1Amp *
+      ? turningSense *
+        (flex.mode1Amp *
           Math.sin(Math.PI * centreU) *
           Math.sin(drawingAngle - (flex.mode1PhaseDeg * Math.PI) / 180.0) +
         flex.mode2Amp *
           Math.sin(2.0 * Math.PI * centreU) *
-          Math.sin(drawingAngle - (flex.mode2PhaseDeg * Math.PI) / 180.0)
+          Math.sin(drawingAngle - (flex.mode2PhaseDeg * Math.PI) / 180.0))
       : 0;
 
     // drawMassesSideView(front)

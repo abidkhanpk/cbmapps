@@ -31,9 +31,9 @@ describe("BalSim control value retention", () => {
     expect(app.includes("defaultValue")).toBe(false);
   });
 
-  it("speed uses SpinnerInput (BalSim SpeedSpinner model 1800/600/7200/1)", () => {
+  it("speed uses SpinnerInput (speed spinner 1800 default, 100-7200 (lowered for flexible cases))", () => {
     expect(app.includes("<SpinnerInput")).toBe(true);
-    expect(app.includes("min={600}")).toBe(true);
+    expect(app.includes("min={100}")).toBe(true);
   });
 
   it("spinner typing does not commit on change (JSpinner commitEdit timing)", () => {

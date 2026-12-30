@@ -51,10 +51,12 @@ export default function SpinnerInput({
     if (text === null) return;
     const v = parse(text);
     setText(null);
-    if (v !== null && v >= min && v <= max && v !== value) {
-      onCommit(v);
+    if (v !== null) {
+      // Typed values are clamped into range, never silently reverted.
+      const clamped = Math.min(max, Math.max(min, v));
+      if (clamped !== value) onCommit(clamped);
     }
-    // Invalid / out-of-range: revert to prior value (text cleared).
+    // Non-numeric text reverts to prior value (text cleared).
   };
 
   const stepBy = (direction: 1 | -1) => {

@@ -867,9 +867,9 @@ export default function BalSimApp() {
                   <SpinnerInput
                     className="balsim-spinner"
                     style={abs(180, 30, 80, 26)}
-                    min={600}
+                    min={100}
                     max={7200}
-                    step={1}
+                    step={10}
                     value={speed}
                     title="Operating speed in revolutions per minute"
                     ariaLabel="Operating speed in revolutions per minute"
@@ -1016,9 +1016,9 @@ export default function BalSimApp() {
                   <SpinnerInput
                     className="balsim-spinner"
                     style={abs(10, 24, 63, 26)}
-                    min={600}
+                    min={100}
                     max={7200}
-                    step={1}
+                    step={10}
                     value={speed}
                     title="Operating speed in revolutions per minute. Stop the rotor to change speed for modal balancing runs."
                     ariaLabel="Operating speed in revolutions per minute"

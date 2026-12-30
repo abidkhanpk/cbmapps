@@ -153,6 +153,99 @@ describe("flexible rotor model", () => {
     expect(atFn2.mode1Amp).toBeLessThan(atFn2.mode2Amp * 0.2);
   });
 
+
+  it("flex amplitude decays past the critical and phase flips", () => {
+    const rotor = new RigidRotor();
+    rotor.addExcentricMass(new ExcentricMass(0.1, 0, 0.25, 0.5));
+    const state = { overhung: false, mountStiffnessSlider: 50, zeta1: 0.08 };
+    const at = (hz: number) => flexAmplitudes(rotor, hz, state);
+    expect(at(40).mode1Amp).toBe(0); // 0.80 Fn1 boundary
+    expect(at(50).mode1Amp).toBeGreaterThan(at(62.5).mode1Amp); // Fn vs 1.25 Fn
+    expect(at(62.5).mode1Amp).toBeGreaterThan(at(100).mode1Amp); // vs 2 Fn
+    expect(at(100).mode1Amp).toBeLessThan(at(50).mode1Amp * 0.3);
+    // Phase: near 0 below, about -90 at Fn, approaching -180 above.
+    expect(angleDiff(at(45).mode1PhaseDeg, 0)).toBeLessThan(45);
+    expect(angleDiff(at(50).mode1PhaseDeg, 270)).toBeLessThan(5);
+    expect(angleDiff(at(100).mode1PhaseDeg, 180)).toBeLessThan(15);
+  });
+
+  it("two-plane influence-coefficient balancing works rigid and flexible", () => {
+    // Simulate the real procedure: initial run, trial in plane 1, trial
+    // in plane 2, solve 2x2 complex system, fit corrections, verify.
+    type C = { re: number; im: number };
+    const toC = (mag: number, angDeg: number): C => ({
+      re: mag * Math.cos((angDeg * Math.PI) / 180),
+      im: mag * Math.sin((angDeg * Math.PI) / 180),
+    });
+    const sub = (a: C, b: C): C => ({ re: a.re - b.re, im: a.im - b.im });
+    const div = (a: C, b: C): C => {
+      const d = b.re * b.re + b.im * b.im;
+      return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+    };
+    const mul = (a: C, b: C): C => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
+
+    for (const speedHz of [30, 45]) {
+      // 30 Hz rigid branch, 45 Hz = 0.90 Fn1 flexible branch.
+      const rotor = new RigidRotor();
+      // Initial unbalance: static + couple mix (as balancing masses).
+      rotor.addExcentricMass(new ExcentricMass(0.12, 40, 0.25, 0.5));
+      rotor.addExcentricMass(new ExcentricMass(0.08, 220, 0.45, 0.5));
+      const omega = speedHz * 2 * Math.PI;
+      rotor.updateBearingStiffness(0.5, omega);
+      const state = { overhung: false, mountStiffnessSlider: 50, zeta1: 0.08 };
+      const read = (): [C, C] => {
+        const v1 = flexibleVibration(rotor, 1, omega, 0.0, state);
+        const v2 = flexibleVibration(rotor, 2, omega, 0.0, state);
+        // flexibleVibration equals rigid output in the rigid branch
+        // only at the boundary; at 30 Hz use the rigid path directly.
+        if (speedHz <= 40) {
+          const r1 = rotor.getVibration(1, omega, 0.0);
+          const r2 = rotor.getVibration(2, omega, 0.0);
+          return [toC(r1.getMag(), r1.getAng()), toC(r2.getMag(), r2.getAng())];
+        }
+        return [toC(v1.getMag(), v1.getAng()), toC(v2.getMag(), v2.getAng())];
+      };
+      const initial = read();
+      const trial = 0.1; // kg at radius 0.5, angle 0
+      rotor.addExcentricMass(new ExcentricMass(trial, 0, 0.05, 0.5));
+      const afterT1 = read();
+      rotor.removeExcentricMass(rotor.getBalancingMassList().length - 1);
+      rotor.addExcentricMass(new ExcentricMass(trial, 0, 0.45, 0.5));
+      const afterT2 = read();
+      rotor.removeExcentricMass(rotor.getBalancingMassList().length - 1);
+      // Influence coefficients per unit trial unbalance (kg at r=0.5).
+      const a11 = div(sub(afterT1[0], initial[0]), { re: trial, im: 0 });
+      const a21 = div(sub(afterT1[1], initial[1]), { re: trial, im: 0 });
+      const a12 = div(sub(afterT2[0], initial[0]), { re: trial, im: 0 });
+      const a22 = div(sub(afterT2[1], initial[1]), { re: trial, im: 0 });
+      const det = sub(mul(a11, a22), mul(a12, a21));
+      const negInit: [C, C] = [
+        { re: -initial[0].re, im: -initial[0].im },
+        { re: -initial[1].re, im: -initial[1].im },
+      ];
+      const corr1 = div(sub(mul(negInit[0], a22), mul(a12, negInit[1])), det);
+      const corr2 = div(sub(mul(a11, negInit[1]), mul(negInit[0], a21)), det);
+      for (const [corr, axial] of [
+        [corr1, 0.05],
+        [corr2, 0.45],
+      ] as const) {
+        const mass = Math.sqrt(corr.re ** 2 + corr.im ** 2);
+        const ang = (Math.atan2(corr.im, corr.re) * 180) / Math.PI;
+        rotor.addExcentricMass(new ExcentricMass(mass, ang, axial, 0.5));
+      }
+      const residual = read();
+      const initMag = Math.max(
+        Math.sqrt(initial[0].re ** 2 + initial[0].im ** 2),
+        Math.sqrt(initial[1].re ** 2 + initial[1].im ** 2),
+      );
+      const resMag = Math.max(
+        Math.sqrt(residual[0].re ** 2 + residual[0].im ** 2),
+        Math.sqrt(residual[1].re ** 2 + residual[1].im ** 2),
+      );
+      expect(resMag / initMag).toBeLessThan(0.01);
+    }
+  });
+
   it("UI wiring: zeta slider Low/High, Mass/Fn toggle, help, speed spinner", () => {
     const app = readFileSync(
       new URL("../client/BalSimApp.tsx", import.meta.url),

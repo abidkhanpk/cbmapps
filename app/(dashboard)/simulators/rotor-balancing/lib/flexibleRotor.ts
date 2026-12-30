@@ -237,12 +237,22 @@ export function flexAmplitudes(
     force: Cartesian,
   ) => {
     const h = toCartesian(modalFactor(ratio, zeta));
-    // Modal response beyond the rigid baseline.
-    const q: Cartesian = { re: h.re - 1.0, im: h.im };
-    const qMag = Math.sqrt(q.re ** 2 + q.im ** 2);
-    const amp = Math.min(0.18, 0.035 * qMag) * weight;
+    // Visual amplitude follows modal displacement magnitude |H|: peak
+    // at Fn, decaying above it toward the small self-centred residual.
+    // (Using |H-1| would wrongly keep full bending far above Fn,
+    // because H tends to -1 there, not 0.) The gate factor keeps the
+    // shape at zero in the rigid branch and grows it through 0.80..1.
+    const hMag = Math.sqrt(h.re ** 2 + h.im ** 2);
+    let gate: number;
+    if (ratio <= RIGID_BRANCH_MAX_RATIO) gate = 0.0;
+    else if (ratio >= 1.0) gate = 1.0;
+    else {
+      const t = (ratio - RIGID_BRANCH_MAX_RATIO) / (1.0 - RIGID_BRANCH_MAX_RATIO);
+      gate = t * t * (3.0 - 2.0 * t);
+    }
+    const amp = Math.min(0.16, 0.025 * gate * hMag) * weight;
     const phaseDeg =
-      ((Math.atan2(q.im, q.re) + Math.atan2(force.im, force.re)) * 180.0) /
+      ((Math.atan2(h.im, h.re) + Math.atan2(force.im, force.re)) * 180.0) /
       Math.PI;
     return { amp, phaseDeg };
   };
