@@ -13,6 +13,15 @@ import {
 } from "../lib/UpdateVibrationData";
 import { groupedNoDecimalFormat, hashOneDecimalFormat } from "../lib/DecimalFormat";
 import RotorSketch from "../components/RotorSketch";
+import HelpDialog from "../components/HelpDialog";
+import {
+  isFlexibleBranch,
+  naturalFrequencies,
+  zeta2FromZeta1,
+  ZETA_DEFAULT_PERCENT,
+  ZETA_MAX_PERCENT,
+  ZETA_MIN_PERCENT,
+} from "../lib/flexibleRotor";
 import MassAddDialog from "../components/MassAddDialog";
 import SpinnerInput from "../components/SpinnerInput";
 import { dialogKeyDown } from "../components/dialogKeyboard";
@@ -57,6 +66,11 @@ export default function BalSimApp() {
   const [unbalanceIdx, setUnbalanceIdx] = useState(0);
   const [speed, setSpeed] = useState(1800.0);
   const [mountStiffness, setMountStiffness] = useState(50);
+  // Flexible-rotor damping zeta1 in percent (zeta2 = 1.5 * zeta1);
+  // set in Set up only, frozen once the job starts.
+  const [zetaPercent, setZetaPercent] = useState(ZETA_DEFAULT_PERCENT);
+  const [showMassFn, setShowMassFn] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [lengthUnitsIdx, setLengthUnitsIdx] = useState(0);
   const [massUnitsIdx, setMassUnitsIdx] = useState(0);
   const [lengthFactor, setLengthFactor] = useState(100.0);
@@ -89,6 +103,10 @@ export default function BalSimApp() {
   vibUnitRef.current = vibUnit;
   const turningSenseRef = useRef(turningSense);
   turningSenseRef.current = turningSense;
+  const mountStiffnessRef = useRef(mountStiffness);
+  mountStiffnessRef.current = mountStiffness;
+  const zetaPercentRef = useRef(zetaPercent);
+  zetaPercentRef.current = zetaPercent;
 
   const clockRef = useRef<UpdateClock | null>(null);
   if (!clockRef.current) clockRef.current = new UpdateClock(setClockLabel);
@@ -105,6 +123,11 @@ export default function BalSimApp() {
       rotor,
       setB1Label,
       setB2Label,
+      () => ({
+        overhung: rotor.isOverHung(),
+        mountStiffnessSlider: mountStiffnessRef.current,
+        zeta1: zetaPercentRef.current / 100.0,
+      }),
     );
   }
   const updateVibrationData = vibRef.current;
@@ -323,14 +346,65 @@ export default function BalSimApp() {
     refresh();
   };
 
-  // BalSim.updateRotorMassLB(true)
+  // BalSim.updateRotorMassLB(true), extended with Fn1/Fn2 and modal
+  // damping values (shown/hidden together by the Mass/Fn toggle).
   const rotorMassText = (() => {
     const massFactor = massUnitsIdx === 0 ? 1.0 : 2.2046;
     const units = massUnitsIdx === 0 ? " kg" : " lb";
+    const mass =
+      "Rotor mass: " + hashOneDecimalFormat(rotor.getTotalMass() * massFactor) + units;
+    if (rotor.isOverHung()) {
+      return mass + " · Fn: n/a (overhung)";
+    }
+    const { fn1Hz, fn2Hz } = naturalFrequencies(
+      rotor.getTotalMass(),
+      mountStiffness,
+      rotor.getBearingSeparation(),
+    );
+    const zeta1 = zetaPercent;
+    const zeta2 = zeta2FromZeta1(zetaPercent);
     return (
-      "Rotor mass: " + hashOneDecimalFormat(rotor.getTotalMass() * massFactor) + units
+      mass +
+      " · Fn1 " + fn1Hz.toFixed(1) + " Hz (" + Math.round(fn1Hz * 60) + " rpm)" +
+      " · Fn2 " + fn2Hz.toFixed(1) + " Hz (" + Math.round(fn2Hz * 60) + " rpm)" +
+      " · ζ1 " + zeta1.toFixed(1) + "% · ζ2 " + zeta2.toFixed(1) + "%"
     );
   })();
+
+  // Log line for the flexible regime; null in the rigid branch so the
+  // rigid log stays exactly as the original.
+  const flexibleLogLine = (speedRpm: number): string | null => {
+    if (rotor.isOverHung()) return null;
+    const { fn1Hz, fn2Hz } = naturalFrequencies(
+      rotor.getTotalMass(),
+      mountStiffness,
+      rotor.getBearingSeparation(),
+    );
+    if (!isFlexibleBranch(false, speedRpm / 60.0, fn1Hz)) return null;
+    return (
+      "Flexible regime: Fn1 " + fn1Hz.toFixed(1) + " Hz, Fn2 " +
+      fn2Hz.toFixed(1) + " Hz, ζ1 " + zetaPercent.toFixed(1) +
+      "%, ζ2 " + zeta2FromZeta1(zetaPercent).toFixed(1) + "%"
+    );
+  };
+
+  // Balance-tab speed change for modal runs: impedance is recomputed
+  // at the new speed (otherwise rigid-branch displacement would scale
+  // with speed squared); the initial unbalance is not regenerated.
+  const changeBalanceSpeed = (newSpeed: number) => {
+    if (newSpeed === speed) return;
+    setSpeed(newSpeed);
+    rotor.updateBearingStiffness(
+      mountStiffness / 100.0,
+      (newSpeed * 2.0 * Math.PI) / 60.0,
+    );
+    if (jobStarted) {
+      addLogItem("Speed changed to " + Math.round(newSpeed) + " rpm");
+      const line = flexibleLogLine(newSpeed);
+      if (line) addLogItem(line);
+    }
+    refresh();
+  };
 
   // BalSim.addBalancingMass
   const addBalancingMass = () => {
@@ -410,6 +484,8 @@ export default function BalSimApp() {
     setJobStarted(true);
     setFinishEnabled(true);
     addLogItem("Rotor start command");
+    const flexLine = flexibleLogLine(speed);
+    if (flexLine) addLogItem(flexLine);
     clock.addTime(TIME_START);
     addLogItem("Rotor at speed, vibration " + updateVibrationData.getVib(0.5));
     refresh();
@@ -524,6 +600,15 @@ export default function BalSimApp() {
           >
             Rotor Balancing Simulator
           </div>
+          <button
+            className="balsim-help-button"
+            style={abs(632, 3, 24, 24)}
+            title="Balancing help: single-plane, two-plane rigid and flexible (modal) balancing"
+            aria-label="Balancing help"
+            onClick={() => setHelpOpen(true)}
+          >
+            ?
+          </button>
         </div>
 
         {/* SketchContainerPanel (10,40,650,260) */}
@@ -552,16 +637,27 @@ export default function BalSimApp() {
               turningSense={turningSense}
             />
           </div>
-          <div
-            style={{
-              ...abs(210, 243, 430, 15),
-              color: "rgb(51,51,51)",
-              textAlign: "right",
-              fontSize: 12,
-            }}
-          >
-            {rotorMassText}
-          </div>
+          <label className="balsim-massfn-toggle" style={abs(10, 241, 90, 18)}>
+            <input
+              type="checkbox"
+              checked={showMassFn}
+              onChange={(e) => setShowMassFn(e.target.checked)}
+            />
+            Mass/Fn
+          </label>
+          {showMassFn && (
+            <div
+              style={{
+                ...abs(105, 243, 535, 15),
+                color: "rgb(51,51,51)",
+                textAlign: "right",
+                fontSize: 11.5,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {rotorMassText}
+            </div>
+          )}
         </div>
 
         {/* MainTabbedPane (0,300,670,300) */}
@@ -706,6 +802,40 @@ export default function BalSimApp() {
                     <option value={1}>oz</option>
                   </select>
                 </div>
+
+                {/* FlexibleRotorPanel (380,200,280,60): damping zeta.
+                    Values are shown with the mass/Fn line, not here. */}
+                <div className="balsim-titled" style={abs(380, 200, 280, 60)}>
+                  <span className="balsim-titled-title">Flexible rotor</span>
+                  <div style={abs(20, 18, 90, 40)} className="balsim-label">
+                    Damping ζ
+                  </div>
+                  <div style={abs(120, 12, 130, 40)}>
+                    <input
+                      type="range"
+                      className="balsim-slider"
+                      style={{ width: 130 }}
+                      min={ZETA_MIN_PERCENT}
+                      max={ZETA_MAX_PERCENT}
+                      step={0.5}
+                      value={zetaPercent}
+                      title="Modal damping. Low: tall sharp resonance, fast phase change. High: low broad resonance, slow phase change."
+                      aria-label="Modal damping zeta"
+                      onChange={(e) => setZetaPercent(e.target.valueAsNumber)}
+                    />
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: 11,
+                        marginTop: -2,
+                      }}
+                    >
+                      <span>Low</span>
+                      <span>High</span>
+                    </div>
+                  </div>
+                </div>
               </>
             )}
 
@@ -732,6 +862,29 @@ export default function BalSimApp() {
                   >
                     Stop
                   </button>
+                </div>
+
+                {/* SpeedPanel (10,180,83,80): modal-balancing speed
+                    changes without leaving the Balance tab. */}
+                <div className="balsim-titled" style={abs(10, 180, 83, 80)}>
+                  <span className="balsim-titled-title">Speed</span>
+                  <SpinnerInput
+                    className="balsim-spinner"
+                    style={abs(10, 24, 63, 26)}
+                    min={600}
+                    max={7200}
+                    step={1}
+                    value={speed}
+                    title="Operating speed in revolutions per minute. Stop the rotor to change speed for modal balancing runs."
+                    ariaLabel="Operating speed in revolutions per minute"
+                    disabled={running}
+                    onCommit={changeBalanceSpeed}
+                  />
+                  <div
+                    style={{ ...abs(10, 54, 63, 16), textAlign: "center", fontSize: 11 }}
+                  >
+                    rpm
+                  </div>
                 </div>
 
                 {/* BalancingMassPanel (100,10,300,250) */}
@@ -914,6 +1067,8 @@ export default function BalSimApp() {
             )}
           </div>
         </div>
+
+        {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
 
         {dialog && (
           <MassAddDialog

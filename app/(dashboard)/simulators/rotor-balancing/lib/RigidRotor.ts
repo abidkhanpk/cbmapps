@@ -328,6 +328,37 @@ export class RigidRotor {
     return vib;
   }
 
+  // Accessors for the flexible-rotor branch (lib/flexibleRotor.ts).
+  // getVibration above is the exact original rigid path and is not
+  // modified; these only expose its inputs so the flexible branch can
+  // apply modal factors to the same force phasors and impedance.
+  getBearingForce(bearingNo: number, opSpeed: number): Complex {
+    const force = new Complex();
+    force.addTo(this.getForceComponent(bearingNo, opSpeed, this.UnbalanceMass1));
+    force.addTo(this.getForceComponent(bearingNo, opSpeed, this.UnbalanceMass2));
+    for (let index = 0; index < this.BalancingMassList.length; index++) {
+      force.addTo(
+        this.getForceComponent(bearingNo, opSpeed, this.BalancingMassList[index]),
+      );
+    }
+    return force;
+  }
+
+  getBearingImpedance(bearingNo: number): Complex {
+    const z = bearingNo === 1 ? this.Bearing1Z : this.Bearing2Z;
+    return new Complex(z.getMag(), z.getAng());
+  }
+
+  // Same measurement-noise model and random-draw order as getVibration.
+  applyMeasurementNoise(vib: Complex, noiseFactor: number): Complex {
+    const noise = new Complex(
+      (this.RandomGenerator.nextGaussian() * noiseFactor * vib.getMag()) / 10.0,
+      this.RandomGenerator.nextDouble() * 360.0,
+    );
+    vib.addTo(noise);
+    return vib;
+  }
+
   // RigidRotor.getForceComponent: F = m * r * omega^2 phasor, split
   // between bearings by the lever rule on axial position.
   private getForceComponent(
