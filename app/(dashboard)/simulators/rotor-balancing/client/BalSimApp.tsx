@@ -758,7 +758,7 @@ export default function BalSimApp() {
         {/* SketchContainerPanel (10,40,650,260) */}
         <div
           style={{
-            ...abs(10, 40, 650, 260),
+            ...abs(10, 40, 650, 238),
             background: "rgb(255,255,255)",
             border: "1px solid rgb(0,0,0)",
             borderRadius: 6,
@@ -766,13 +766,19 @@ export default function BalSimApp() {
           }}
         >
           {/* Labels as in the original: Front view left, Side view right */}
-          <div style={abs(70, 5, 73)} className="balsim-label">
-            Front view
-          </div>
-          <div style={abs(510, 5, 73)} className="balsim-label">
+          <div
+            style={{ ...abs(140, 2, 160), textAlign: "center" }}
+            className="balsim-label"
+          >
             Side view
           </div>
-          <div style={abs(6, 21, 638, 220)}>
+          <div
+            style={{ ...abs(468, 2, 160), textAlign: "center" }}
+            className="balsim-label"
+          >
+            Front view
+          </div>
+          <div style={abs(6, 14, 638, 220)}>
             <RotorSketch
               rotor={rotor}
               drawMasses={drawMasses}
@@ -790,32 +796,10 @@ export default function BalSimApp() {
               }
             />
           </div>
-          <label className="balsim-toggle" style={abs(10, 222, 178, 18)}>
-            <input
-              type="checkbox"
-              checked={showMassFn}
-              onChange={(e) => setShowMassFn(e.target.checked)}
-            />
-            <span className="balsim-toggle-track" />
-            Show system properties
-          </label>
-          <label
-            className="balsim-toggle"
-            style={abs(196, 222, 92, 18)}
-            title="Show the rotor flexing in its mode shapes in the flexible regime"
-          >
-            <input
-              type="checkbox"
-              checked={showFlex}
-              onChange={(e) => setShowFlex(e.target.checked)}
-            />
-            <span className="balsim-toggle-track" />
-            Flexing
-          </label>
           {showMassFn && (
             <div
               style={{
-                ...abs(192, 243, 448, 15),
+                ...abs(192, 219, 448, 15),
                 color: "rgb(51,51,51)",
                 textAlign: "right",
                 fontSize: 10.5,
@@ -826,6 +810,29 @@ export default function BalSimApp() {
             </div>
           )}
         </div>
+
+          <label className="balsim-toggle" style={abs(10, 280, 178, 18)}>
+            <input
+              type="checkbox"
+              checked={showMassFn}
+              onChange={(e) => setShowMassFn(e.target.checked)}
+            />
+            <span className="balsim-toggle-track" />
+            Show system properties
+          </label>
+          <label
+            className="balsim-toggle"
+            style={abs(196, 280, 92, 18)}
+            title="Show the rotor flexing in its mode shapes in the flexible regime"
+          >
+            <input
+              type="checkbox"
+              checked={showFlex}
+              onChange={(e) => setShowFlex(e.target.checked)}
+            />
+            <span className="balsim-toggle-track" />
+            Flexing
+          </label>
 
         {/* MainTabbedPane (0,300,670,300) */}
         <div style={abs(0, 300, 670, 300)}>
