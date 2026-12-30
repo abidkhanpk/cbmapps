@@ -14,6 +14,8 @@ import {
 import { groupedNoDecimalFormat, hashOneDecimalFormat } from "../lib/DecimalFormat";
 import RotorSketch from "../components/RotorSketch";
 import HelpDialog from "../components/HelpDialog";
+import ReportDialog from "../components/ReportDialog";
+import type { BalancingReportData } from "../lib/reportPdf";
 import {
   isFlexibleBranch,
   naturalFrequencies,
@@ -37,11 +39,6 @@ const DISPLACEMENT_UNITS = ["μm pk", "μm pk-pk", "mil pk", "mil pk-pk"];
 
 function abs(x: number, y: number, w?: number, h?: number): React.CSSProperties {
   return { position: "absolute", left: x, top: y, width: w, height: h };
-}
-
-// Java Double.toString for the report opspeed value
-function javaDouble(v: number): string {
-  return Number.isInteger(v) ? v.toFixed(1) : String(v);
 }
 
 export default function BalSimApp() {
@@ -71,6 +68,17 @@ export default function BalSimApp() {
   const [zetaPercent, setZetaPercent] = useState(ZETA_DEFAULT_PERCENT);
   const [showMassFn, setShowMassFn] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
+  // Run-up / coast-down ramp and pinned vibration capture.
+  const [actualSpeed, setActualSpeed] = useState(0);
+  const [phase, setPhase] = useState<
+    "stopped" | "ramping-up" | "at-speed" | "coasting-down"
+  >("stopped");
+  const [rampEnabled, setRampEnabled] = useState(true);
+  const [pinned, setPinned] = useState<{
+    b1: VibrationLabelState;
+    b2: VibrationLabelState;
+  } | null>(null);
+  const [reportData, setReportData] = useState<BalancingReportData | null>(null);
   const [lengthUnitsIdx, setLengthUnitsIdx] = useState(0);
   const [massUnitsIdx, setMassUnitsIdx] = useState(0);
   const [lengthFactor, setLengthFactor] = useState(100.0);
@@ -107,6 +115,14 @@ export default function BalSimApp() {
   mountStiffnessRef.current = mountStiffness;
   const zetaPercentRef = useRef(zetaPercent);
   zetaPercentRef.current = zetaPercent;
+  const actualSpeedRef = useRef(actualSpeed);
+  actualSpeedRef.current = actualSpeed;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const rampEnabledRef = useRef(rampEnabled);
+  rampEnabledRef.current = rampEnabled;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
 
   const clockRef = useRef<UpdateClock | null>(null);
   if (!clockRef.current) clockRef.current = new UpdateClock(setClockLabel);
@@ -115,7 +131,8 @@ export default function BalSimApp() {
   const vibRef = useRef<UpdateVibrationData | null>(null);
   if (!vibRef.current) {
     vibRef.current = new UpdateVibrationData(
-      () => speedRef.current,
+      () =>
+        actualSpeedRef.current > 0 ? actualSpeedRef.current : speedRef.current,
       () => vibTypeRef.current,
       () => vibUnitRef.current,
       (unit) =>
@@ -132,10 +149,12 @@ export default function BalSimApp() {
   }
   const updateVibrationData = vibRef.current;
 
+  const rampTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const animateTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const vibTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(
     () => () => {
+      if (rampTimer.current) clearInterval(rampTimer.current);
       if (animateTimer.current) clearInterval(animateTimer.current);
       if (vibTimer.current) clearInterval(vibTimer.current);
       clock.stop();
@@ -164,6 +183,9 @@ export default function BalSimApp() {
     setFinishEnabled(false);
     setLog("");
     setJobStarted(false);
+    setPinned(null);
+    setActualSpeed(0);
+    setPhase("stopped");
     refresh();
   };
 
@@ -464,44 +486,146 @@ export default function BalSimApp() {
     refresh();
   };
 
-  // BalSim.startRotor
-  const startRotor = () => {
-    setRunning(true);
-    setDrawMasses(false);
-    setDrawingAngle(0);
-    if (vibTimer.current) clearInterval(vibTimer.current);
-    vibTimer.current = setInterval(() => updateVibrationData.actionPerformed(), 300);
-    if (animateTimer.current) clearInterval(animateTimer.current);
-    // BalSim$AnimateRotorClass.actionPerformed, 20 ms timer
-    animateTimer.current = setInterval(() => {
-      setDrawingAngle(
-        (prev) =>
-          (prev +
-            (Math.PI / (30.0 - speedRef.current * 0.0025)) * turningSenseRef.current) %
-          (Math.PI * 2),
-      );
-    }, 20);
-    setJobStarted(true);
-    setFinishEnabled(true);
-    addLogItem("Rotor start command");
-    const flexLine = flexibleLogLine(speed);
-    if (flexLine) addLogItem(flexLine);
+  // Start/stop with run-up and coast-down ramp, so passing a critical
+  // speed is seen in the readings. Ramp on: 8 s up, 20 s down (matching
+  // the simulated 67 s / 244 s job-time charges in proportion). Ramp
+  // off: 3 s each way, still not instant.
+  const logCriticalCrossings = (prevRpm: number, nextRpm: number) => {
+    if (rotor.isOverHung()) return;
+    const { fn1Hz, fn2Hz } = naturalFrequencies(
+      rotor.getTotalMass(),
+      mountStiffnessRef.current,
+      rotor.getBearingSeparation(),
+    );
+    for (const [name, fnHz] of [
+      ["Fn1", fn1Hz],
+      ["Fn2", fn2Hz],
+    ] as const) {
+      const critRpm = fnHz * 60;
+      if (
+        (prevRpm < critRpm && nextRpm >= critRpm) ||
+        (prevRpm > critRpm && nextRpm <= critRpm)
+      ) {
+        addLogItem(
+          "Passing " + name + " critical speed (" + Math.round(critRpm) + " rpm)",
+        );
+      }
+    }
+  };
+
+  const finishRunUp = () => {
+    setPhase("at-speed");
+    phaseRef.current = "at-speed";
     clock.addTime(TIME_START);
     addLogItem("Rotor at speed, vibration " + updateVibrationData.getVib(0.5));
     refresh();
   };
 
-  // BalSim.stopRotor
-  const stopRotor = () => {
+  const finishCoastDown = () => {
+    if (rampTimer.current) clearInterval(rampTimer.current);
     if (vibTimer.current) clearInterval(vibTimer.current);
     if (animateTimer.current) clearInterval(animateTimer.current);
+    setPhase("stopped");
+    phaseRef.current = "stopped";
     setRunning(false);
-    setB1Label({ text: "--------", background: "rgb(255,255,255)" });
-    setB2Label({ text: "--------", background: "rgb(255,255,255)" });
+    if (!pinnedRef.current) {
+      setB1Label({ text: "--------", background: "rgb(255,255,255)" });
+      setB2Label({ text: "--------", background: "rgb(255,255,255)" });
+    }
     setDrawMasses(true);
     setDrawingAngle(0);
     clock.addTime(TIME_STOP);
     addLogItem("Rotor stopped");
+    refresh();
+  };
+
+  const rampTick = () => {
+    const dt = 0.1;
+    const prev = actualSpeedRef.current;
+    let next = prev;
+    if (phaseRef.current === "ramping-up") {
+      const duration = rampEnabledRef.current ? 8 : 3;
+      next = prev + (speedRef.current / duration) * dt;
+      if (next >= speedRef.current) next = speedRef.current;
+    } else if (phaseRef.current === "coasting-down") {
+      const duration = rampEnabledRef.current ? 20 : 3;
+      // Exponential coast-down, effectively stopped within the duration.
+      next = prev * Math.exp(-dt / (duration / 3.5));
+      if (next < 15) next = 0;
+    } else {
+      return;
+    }
+    actualSpeedRef.current = next;
+    setActualSpeed(next);
+    if (next > 0) {
+      rotor.updateBearingStiffness(
+        mountStiffnessRef.current / 100.0,
+        (next * 2.0 * Math.PI) / 60.0,
+      );
+    }
+    logCriticalCrossings(prev, next);
+    if (phaseRef.current === "ramping-up" && next >= speedRef.current) {
+      if (rampTimer.current) clearInterval(rampTimer.current);
+      finishRunUp();
+    } else if (phaseRef.current === "coasting-down" && next === 0) {
+      finishCoastDown();
+    }
+  };
+
+  const startRotor = () => {
+    setPinned(null);
+    pinnedRef.current = null;
+    setRunning(true);
+    setDrawMasses(false);
+    setDrawingAngle(0);
+    setPhase("ramping-up");
+    phaseRef.current = "ramping-up";
+    if (vibTimer.current) clearInterval(vibTimer.current);
+    vibTimer.current = setInterval(() => updateVibrationData.actionPerformed(), 300);
+    if (animateTimer.current) clearInterval(animateTimer.current);
+    animateTimer.current = setInterval(() => {
+      setDrawingAngle(
+        (prev) =>
+          (prev +
+            (Math.PI /
+              (30.0 - Math.max(actualSpeedRef.current, 60) * 0.0025)) *
+              turningSenseRef.current) %
+          (Math.PI * 2),
+      );
+    }, 20);
+    if (rampTimer.current) clearInterval(rampTimer.current);
+    rampTimer.current = setInterval(rampTick, 100);
+    setJobStarted(true);
+    setFinishEnabled(true);
+    addLogItem("Rotor start command");
+    const flexLine = flexibleLogLine(speed);
+    if (flexLine) addLogItem(flexLine);
+    refresh();
+  };
+
+  const stopRotor = () => {
+    setPhase("coasting-down");
+    phaseRef.current = "coasting-down";
+    if (rampTimer.current) clearInterval(rampTimer.current);
+    rampTimer.current = setInterval(rampTick, 100);
+    addLogItem("Rotor stop command");
+    refresh();
+  };
+
+  // Pin/unpin the vibration readings, like an analyzer capture. Pinned
+  // values survive stopping; Start releases the pin.
+  const togglePin = () => {
+    if (pinned) {
+      setPinned(null);
+      pinnedRef.current = null;
+      if (phaseRef.current !== "stopped") {
+        updateVibrationData.actionPerformed();
+      }
+    } else if (phaseRef.current !== "stopped") {
+      const capture = { b1: b1Label, b2: b2Label };
+      setPinned(capture);
+      pinnedRef.current = capture;
+    }
     refresh();
   };
 
@@ -511,27 +635,38 @@ export default function BalSimApp() {
     setVibUnit(0);
   };
 
-  // BalSim.showReport
+  // Finish: in-app report dialog with PDF download (replaces the
+  // original external report page).
   const showReport = () => {
-    let report = "?";
-    report += "type=";
-    report += rotor.isOverHung() ? "Overhung" : "Between bearings";
-    report += "*opspeed=" + javaDouble(speed) + " rpm";
-    report += "*finalvib=" + updateVibrationData.getVib(0.0);
-    report += "*finalvibiso=" + updateVibrationData.getVibIso(0.0);
+    const weights = rotor.getBalancingMassList().map((m) => m.toString());
+    const finalVibration = updateVibrationData.getVib(0.0);
+    const finalIso = updateVibrationData.getVibIso(0.0);
+    const savedMasses = [...rotor.getBalancingMassList()];
     while (rotor.getBalancingMassList().length > 0) {
       rotor.removeExcentricMass(0);
     }
-    setSelectedMassIndex(-1);
-    report += "*initvib=" + updateVibrationData.getVib(0.0);
-    report += "*initvibiso=" + updateVibrationData.getVibIso(0.0);
-    report += "*totaltime=" + clock.getElapsedTime();
-    report = report.split(" ").join("&nbsp;");
-    report = report.split("°").join("&deg;");
+    const initialVibration = updateVibrationData.getVib(0.0);
+    const initialIso = updateVibrationData.getVibIso(0.0);
+    for (const m of savedMasses) rotor.addExcentricMass(m);
+    setReportData({
+      generatedAt: new Date().toLocaleString(),
+      mounting: rotor.isOverHung() ? "Overhung" : "Between bearings",
+      speedRpm: speed,
+      geometry:
+        "radius " + (rotor.getRadius() * 100).toFixed(0) + " cm, width " +
+        (rotor.getWidth() * 100).toFixed(0) + " cm, bearing separation " +
+        (rotor.getBearingSeparation() * 100).toFixed(0) +
+        " cm, axial position " + (rotor.getAxialPosition() * 100).toFixed(0) + " cm",
+      systemProperties: rotorMassText,
+      initialVibration,
+      initialIso,
+      finalVibration,
+      finalIso,
+      weights,
+      elapsedTime: clock.getElapsedTime(),
+      log,
+    });
     refresh();
-    // getAppletContext().showDocument(url, "_self")
-    window.location.href =
-      "http://onlinevib.yolasite.com/balancing-simulator-report.php" + report;
   };
 
   const masses = rotor.getBalancingMassList();
@@ -637,21 +772,22 @@ export default function BalSimApp() {
               turningSense={turningSense}
             />
           </div>
-          <label className="balsim-massfn-toggle" style={abs(10, 241, 90, 18)}>
+          <label className="balsim-toggle" style={abs(10, 240, 178, 18)}>
             <input
               type="checkbox"
               checked={showMassFn}
               onChange={(e) => setShowMassFn(e.target.checked)}
             />
-            Mass/Fn
+            <span className="balsim-toggle-track" />
+            Show system properties
           </label>
           {showMassFn && (
             <div
               style={{
-                ...abs(105, 243, 535, 15),
+                ...abs(192, 243, 448, 15),
                 color: "rgb(51,51,51)",
                 textAlign: "right",
-                fontSize: 11.5,
+                fontSize: 10.5,
                 whiteSpace: "nowrap",
               }}
             >
@@ -743,13 +879,13 @@ export default function BalSimApp() {
                     <option value={0}>Static</option>
                     <option value={1}>Dynamic</option>
                   </select>
-                  <div style={abs(20, 130, 100, 40)} className="balsim-label">
-                    Mount stiffness
+                  <div style={abs(20, 130, 100, 24)} className="balsim-label">
+                    Stiffness
                   </div>
-                  <div style={abs(140, 130, 120, 40)}>
+                  <div style={abs(140, 126, 120, 30)}>
                     <input
                       type="range"
-                      className="balsim-slider"
+                      className="balsim-slider balsim-slider-compact"
                       style={{ width: 120 }}
                       min={0}
                       max={100}
@@ -758,14 +894,7 @@ export default function BalSimApp() {
                       title="Total bearing and foundation stiffness"
                       onChange={(e) => setMountStiffness(e.target.valueAsNumber)}
                     />
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        fontSize: 11,
-                        marginTop: -2,
-                      }}
-                    >
+                    <div className="balsim-slider-endlabels">
                       <span>Soft</span>
                       <span>Rigid</span>
                     </div>
@@ -805,16 +934,15 @@ export default function BalSimApp() {
 
                 {/* FlexibleRotorPanel (380,200,280,60): damping zeta.
                     Values are shown with the mass/Fn line, not here. */}
-                <div className="balsim-titled" style={abs(380, 200, 280, 60)}>
-                  <span className="balsim-titled-title">Flexible rotor</span>
-                  <div style={abs(20, 18, 90, 40)} className="balsim-label">
+                <div style={abs(380, 200, 280, 60)}>
+                  <div style={abs(20, 14, 100, 24)} className="balsim-label">
                     Damping ζ
                   </div>
-                  <div style={abs(120, 12, 130, 40)}>
+                  <div style={abs(140, 10, 120, 30)}>
                     <input
                       type="range"
-                      className="balsim-slider"
-                      style={{ width: 130 }}
+                      className="balsim-slider balsim-slider-compact"
+                      style={{ width: 120 }}
                       min={ZETA_MIN_PERCENT}
                       max={ZETA_MAX_PERCENT}
                       step={0.5}
@@ -823,14 +951,7 @@ export default function BalSimApp() {
                       aria-label="Modal damping zeta"
                       onChange={(e) => setZetaPercent(e.target.valueAsNumber)}
                     />
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        fontSize: 11,
-                        marginTop: -2,
-                      }}
-                    >
+                    <div className="balsim-slider-endlabels">
                       <span>Low</span>
                       <span>High</span>
                     </div>
@@ -848,7 +969,7 @@ export default function BalSimApp() {
                     className="balsim-button"
                     style={{ ...abs(12, 24, 59, 50), background: "rgb(0,164,0)" }}
                     title="Start simulation"
-                    disabled={running}
+                    disabled={phase === "ramping-up" || phase === "at-speed"}
                     onClick={startRotor}
                   >
                     Start
@@ -857,7 +978,7 @@ export default function BalSimApp() {
                     className="balsim-button"
                     style={{ ...abs(12, 92, 59, 50), background: "rgb(164,0,0)" }}
                     title="Stop simulation"
-                    disabled={!running}
+                    disabled={phase === "stopped" || phase === "coasting-down"}
                     onClick={stopRotor}
                   >
                     Stop
@@ -866,7 +987,7 @@ export default function BalSimApp() {
 
                 {/* SpeedPanel (10,180,83,80): modal-balancing speed
                     changes without leaving the Balance tab. */}
-                <div className="balsim-titled" style={abs(10, 180, 83, 80)}>
+                <div className="balsim-titled" style={abs(10, 180, 83, 90)}>
                   <span className="balsim-titled-title">Speed</span>
                   <SpinnerInput
                     className="balsim-spinner"
@@ -881,10 +1002,25 @@ export default function BalSimApp() {
                     onCommit={changeBalanceSpeed}
                   />
                   <div
-                    style={{ ...abs(10, 54, 63, 16), textAlign: "center", fontSize: 11 }}
+                    style={{ ...abs(6, 52, 71, 16), textAlign: "center", fontSize: 11 }}
                   >
-                    rpm
+                    {phase === "stopped"
+                      ? "rpm"
+                      : Math.round(actualSpeed) + " rpm"}
                   </div>
+                  <label
+                    className="balsim-toggle"
+                    style={{ ...abs(8, 68, 67, 18), fontSize: 11 }}
+                    title="Acceleration/deceleration ramp. On: 8 s run-up, 20 s coast-down. Off: 3 s each way."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={rampEnabled}
+                      onChange={(e) => setRampEnabled(e.target.checked)}
+                    />
+                    <span className="balsim-toggle-track" />
+                    Ramp
+                  </label>
                 </div>
 
                 {/* BalancingMassPanel (100,10,300,250) */}
@@ -984,16 +1120,33 @@ export default function BalSimApp() {
                   </div>
                   <div
                     className="balsim-vib-label"
-                    style={{ ...abs(20, 40, 100, 30), background: b1Label.background }}
+                    style={{
+                      ...abs(20, 40, 100, 30),
+                      background: (pinned?.b1 ?? b1Label).background,
+                    }}
                   >
-                    {b1Label.text}
+                    {(pinned?.b1 ?? b1Label).text}
                   </div>
                   <div
                     className="balsim-vib-label"
-                    style={{ ...abs(130, 40, 100, 30), background: b2Label.background }}
+                    style={{
+                      ...abs(130, 40, 100, 30),
+                      background: (pinned?.b2 ?? b2Label).background,
+                    }}
                   >
-                    {b2Label.text}
+                    {(pinned?.b2 ?? b2Label).text}
                   </div>
+                  <button
+                    className={
+                      "balsim-button" + (pinned ? " balsim-pin-active" : "")
+                    }
+                    style={abs(85, 72, 80, 18)}
+                    title="Pin the current vibration values like an analyzer capture. Pinned values stay after stopping; Start releases the pin."
+                    disabled={phase === "stopped" && !pinned}
+                    onClick={togglePin}
+                  >
+                    {pinned ? "Unpin" : "Pin"}
+                  </button>
                   <div style={abs(20, 90, 80, 20)} className="balsim-label">
                     Measure
                   </div>
@@ -1052,11 +1205,8 @@ export default function BalSimApp() {
                   ref={logRef}
                 />
                 <button
-                  className="balsim-button"
-                  style={{
-                    ...abs(225, 218, 219, 25),
-                    background: "rgb(102,153,255)",
-                  }}
+                  className="balsim-button balsim-finish-button"
+                  style={abs(225, 218, 219, 25)}
                   title="Finish the balancing job and view the report"
                   disabled={!finishEnabled}
                   onClick={showReport}
@@ -1069,6 +1219,10 @@ export default function BalSimApp() {
         </div>
 
         {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+
+        {reportData && (
+          <ReportDialog data={reportData} onClose={() => setReportData(null)} />
+        )}
 
         {dialog && (
           <MassAddDialog
