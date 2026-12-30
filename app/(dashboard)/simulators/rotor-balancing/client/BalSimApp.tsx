@@ -1153,7 +1153,7 @@ export default function BalSimApp() {
                       "balsim-button" + (pinned ? " balsim-pin-active" : "")
                     }
                     style={{
-                      ...abs(178, -11, 62, 20),
+                      ...abs(178, -7, 62, 20),
                       lineHeight: "18px",
                       padding: "0 6px",
                     }}
