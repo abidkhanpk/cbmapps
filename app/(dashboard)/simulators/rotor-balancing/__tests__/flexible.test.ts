@@ -145,7 +145,7 @@ describe("flexible rotor model", () => {
     );
     expect(app.includes("<span>Low</span>")).toBe(true);
     expect(app.includes("<span>High</span>")).toBe(true);
-    expect(app.includes("Mass/Fn")).toBe(true);
+    expect(app.includes("Show system properties")).toBe(true);
     expect(app.includes("balsim-help-button")).toBe(true);
     expect(app.includes("changeBalanceSpeed")).toBe(true);
     expect(app.includes("Fn1 ")).toBe(true);

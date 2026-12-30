@@ -94,6 +94,15 @@ bearing impedance at the new speed and does not regenerate the
 initial unbalance. Overhung flexible physics (cantilever modes,
 gyroscopic splitting) is a possible later phase.
 
+Run-up/coast-down ramp (toggle in the Balance tab Speed panel): on =
+8 s run-up, 20 s exponential coast-down; off = 3 s each way. Readings
+follow actual speed, critical-speed crossings are logged, and actual
+rpm is shown. The Pin button captures Left/Right values like an
+analyzer; pinned values survive stopping, Start releases the pin.
+Finish opens an in-app report dialog (summary, weights, log) with a
+PDF download generated in the browser (`lib/reportPdf.ts`, no library
+dependency), replacing the original external report page.
+
 ## Fidelity notes
 
 Ported exactly, including original quirks:
