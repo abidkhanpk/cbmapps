@@ -767,13 +767,13 @@ export default function BalSimApp() {
         >
           {/* Labels as in the original: Front view left, Side view right */}
           <div
-            style={{ ...abs(140, 2, 160), textAlign: "center" }}
+            style={{ ...abs(16, 2, 160), textAlign: "left" }}
             className="balsim-label"
           >
             Side view
           </div>
           <div
-            style={{ ...abs(468, 2, 160), textAlign: "center" }}
+            style={{ ...abs(468, 2, 160), textAlign: "left" }}
             className="balsim-label"
           >
             Front view
