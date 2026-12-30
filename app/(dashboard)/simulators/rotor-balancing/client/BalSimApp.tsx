@@ -20,6 +20,7 @@ import {
   flexAmplitudes,
   isFlexibleBranch,
   naturalFrequencies,
+  rotorCentreU,
   zeta2FromZeta1,
   ZETA_DEFAULT_PERCENT,
   ZETA_MAX_PERCENT,
@@ -387,6 +388,7 @@ export default function BalSimApp() {
       rotor.getTotalMass(),
       mountStiffness,
       rotor.getBearingSeparation(),
+      rotorCentreU(rotor),
     );
     const zeta1 = zetaPercent;
     const zeta2 = zeta2FromZeta1(zetaPercent);
@@ -406,6 +408,7 @@ export default function BalSimApp() {
       rotor.getTotalMass(),
       mountStiffness,
       rotor.getBearingSeparation(),
+      rotorCentreU(rotor),
     );
     if (!isFlexibleBranch(false, speedRpm / 60.0, fn1Hz)) return null;
     return (
@@ -501,6 +504,7 @@ export default function BalSimApp() {
       rotor.getTotalMass(),
       mountStiffnessRef.current,
       rotor.getBearingSeparation(),
+      rotorCentreU(rotor),
     );
     for (const [name, fnHz] of [
       ["Fn1", fn1Hz],

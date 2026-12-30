@@ -52,6 +52,20 @@ describe("flexible rotor model", () => {
     expect(big.fn2Hz).toBeLessThan(40);
   });
 
+  it("bearing span and axial position move both Fn1 and Fn2", () => {
+    const mass = 241.71544365996223;
+    const base = naturalFrequencies(mass, 50, 1.0, 0.5);
+    const wide = naturalFrequencies(mass, 50, 2.0, 0.5);
+    expect(wide.fn1Hz).toBeLessThan(base.fn1Hz);
+    expect(wide.fn2Hz).toBeLessThan(base.fn2Hz);
+    const narrow = naturalFrequencies(mass, 50, 0.5, 0.5);
+    expect(narrow.fn1Hz).toBeGreaterThan(base.fn1Hz);
+    expect(narrow.fn2Hz).toBeGreaterThan(base.fn2Hz);
+    const offCentre = naturalFrequencies(mass, 50, 1.0, 0.25);
+    expect(offCentre.fn1Hz).toBeGreaterThan(base.fn1Hz);
+    expect(offCentre.fn2Hz).toBeLessThan(base.fn2Hz);
+  });
+
   it("branch check: rigid at/below 0.80 Fn1, flexible beyond, never overhung", () => {
     expect(isFlexibleBranch(false, 30, 50)).toBe(false); // default setup
     expect(isFlexibleBranch(false, 40, 50)).toBe(false); // exactly 0.80
