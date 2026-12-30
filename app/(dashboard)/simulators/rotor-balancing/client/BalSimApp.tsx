@@ -835,7 +835,7 @@ export default function BalSimApp() {
                 </div>
 
                 {/* OpConditionsPanel (380,10,280,180) */}
-                <div className="balsim-titled" style={abs(380, 10, 280, 180)}>
+                <div className="balsim-titled" style={abs(380, 10, 280, 215)}>
                   <span className="balsim-titled-title">Operating conditions</span>
                   <div style={abs(20, 30, 150, 26)} className="balsim-label">
                     Operating speed [rpm]
@@ -899,6 +899,31 @@ export default function BalSimApp() {
                       <span>Rigid</span>
                     </div>
                   </div>
+                {/* Damping zeta row inside Operating conditions,
+                    Values are shown with the mass/Fn line, not here. */}
+                <div style={abs(0, 158, 280, 44)}>
+                  <div style={abs(20, 8, 100, 24)} className="balsim-label">
+                    Damping ζ
+                  </div>
+                  <div style={abs(140, 4, 120, 30)}>
+                    <input
+                      type="range"
+                      className="balsim-slider balsim-slider-compact"
+                      style={{ width: 120 }}
+                      min={ZETA_MIN_PERCENT}
+                      max={ZETA_MAX_PERCENT}
+                      step={0.5}
+                      value={zetaPercent}
+                      title="Modal damping. Low: tall sharp resonance, fast phase change. High: low broad resonance, slow phase change."
+                      aria-label="Modal damping zeta"
+                      onChange={(e) => setZetaPercent(e.target.valueAsNumber)}
+                    />
+                    <div className="balsim-slider-endlabels">
+                      <span>Low</span>
+                      <span>High</span>
+                    </div>
+                  </div>
+                </div>
                 </div>
 
                 {/* unitsPanel (10,200,360,60) */}
@@ -932,31 +957,6 @@ export default function BalSimApp() {
                   </select>
                 </div>
 
-                {/* FlexibleRotorPanel (380,200,280,60): damping zeta.
-                    Values are shown with the mass/Fn line, not here. */}
-                <div style={abs(380, 200, 280, 60)}>
-                  <div style={abs(20, 14, 100, 24)} className="balsim-label">
-                    Damping ζ
-                  </div>
-                  <div style={abs(140, 10, 120, 30)}>
-                    <input
-                      type="range"
-                      className="balsim-slider balsim-slider-compact"
-                      style={{ width: 120 }}
-                      min={ZETA_MIN_PERCENT}
-                      max={ZETA_MAX_PERCENT}
-                      step={0.5}
-                      value={zetaPercent}
-                      title="Modal damping. Low: tall sharp resonance, fast phase change. High: low broad resonance, slow phase change."
-                      aria-label="Modal damping zeta"
-                      onChange={(e) => setZetaPercent(e.target.valueAsNumber)}
-                    />
-                    <div className="balsim-slider-endlabels">
-                      <span>Low</span>
-                      <span>High</span>
-                    </div>
-                  </div>
-                </div>
               </>
             )}
 
@@ -1002,16 +1002,28 @@ export default function BalSimApp() {
                     onCommit={changeBalanceSpeed}
                   />
                   <div
-                    style={{ ...abs(6, 52, 71, 16), textAlign: "center", fontSize: 11 }}
+                    style={{
+                      ...abs(2, 50, 79, 18),
+                      textAlign: "center",
+                      fontSize: 10.5,
+                      fontWeight: phase === "at-speed" ? "bold" : "normal",
+                      color:
+                        phase === "at-speed" ? "rgb(0,130,0)" : "rgb(51,51,51)",
+                      whiteSpace: "nowrap",
+                    }}
                   >
-                    {phase === "stopped"
-                      ? "rpm"
-                      : Math.round(actualSpeed) + " rpm"}
+                    {phase === "stopped" && "rpm"}
+                    {phase === "ramping-up" &&
+                      Math.round(actualSpeed) + " rpm ↑"}
+                    {phase === "at-speed" &&
+                      Math.round(actualSpeed) + " rpm ✓"}
+                    {phase === "coasting-down" &&
+                      Math.round(actualSpeed) + " rpm ↓"}
                   </div>
                   <label
                     className="balsim-toggle"
-                    style={{ ...abs(8, 68, 67, 18), fontSize: 11 }}
-                    title="Acceleration/deceleration ramp. On: 8 s run-up, 20 s coast-down. Off: 3 s each way."
+                    style={{ ...abs(4, 68, 76, 18), fontSize: 10.5 }}
+                    title="Acceleration/deceleration. On: 8 s run-up, 20 s coast-down. Off: 3 s each way."
                   >
                     <input
                       type="checkbox"
@@ -1019,7 +1031,7 @@ export default function BalSimApp() {
                       onChange={(e) => setRampEnabled(e.target.checked)}
                     />
                     <span className="balsim-toggle-track" />
-                    Ramp
+                    Accel/Decel
                   </label>
                 </div>
 
@@ -1140,7 +1152,11 @@ export default function BalSimApp() {
                     className={
                       "balsim-button" + (pinned ? " balsim-pin-active" : "")
                     }
-                    style={abs(85, 72, 80, 18)}
+                    style={{
+                      ...abs(178, -11, 62, 20),
+                      lineHeight: "18px",
+                      padding: "0 6px",
+                    }}
                     title="Pin the current vibration values like an analyzer capture. Pinned values stay after stopping; Start releases the pin."
                     disabled={phase === "stopped" && !pinned}
                     onClick={togglePin}

@@ -51,7 +51,7 @@ describe("balancing report", () => {
       "utf8",
     );
     expect(app.includes("Show system properties")).toBe(true);
-    expect(app.includes("Ramp")).toBe(true);
+    expect(app.includes("Accel/Decel")).toBe(true);
     expect(app.includes("ramping-up")).toBe(true);
     expect(app.includes("coasting-down")).toBe(true);
     expect(app.includes("Passing ")).toBe(true);
