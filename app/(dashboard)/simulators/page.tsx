@@ -44,6 +44,14 @@ export default function SimulatorsIndex() {
             <Link href="/simulators/rotating-machine" className="btn btn-outline-secondary">Open</Link>
           </div>
         </div>
+        <div className="col-md-6 col-lg-3">
+          <div className="card h-100 text-center p-3">
+            <div className="my-3"><i className="bi bi-bullseye display-6"></i></div>
+            <h5>Rotor Balancing Simulator</h5>
+            <p className="text-muted">Two-plane rigid-rotor balancing training</p>
+            <Link href="/simulators/rotor-balancing" className="btn btn-outline-secondary">Open</Link>
+          </div>
+        </div>
       </div>
     </div>
   )

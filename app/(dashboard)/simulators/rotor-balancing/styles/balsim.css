@@ -1,0 +1,272 @@
+/* BalSim applet chrome: Nimbus look-and-feel approximated in CSS.
+   Applet background rgb(214,217,223) from BalSim.initComponents/customInit.
+   Scoped to .balsim-page so it cannot restyle the rest of CBMApps:
+   the standalone port's global and body rules became the rules below. */
+.balsim-page,
+.balsim-page * {
+  box-sizing: border-box;
+}
+
+.balsim-page {
+  margin: 0;
+  background: rgb(214, 217, 223);
+  font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+  font-size: 12px;
+  color: #000;
+}
+
+.balsim-page {
+  display: flex;
+  justify-content: center;
+  padding: 0;
+}
+
+.balsim-applet {
+  position: relative;
+  width: 670px;
+  height: 600px;
+  flex: none;
+  background: rgb(214, 217, 223);
+  overflow: hidden;
+}
+
+.balsim-label {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Titled etched border panels (BorderFactory.createTitledBorder) */
+.balsim-titled {
+  position: absolute;
+  border: 1px groove rgb(214, 217, 223);
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.balsim-titled-title {
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  padding: 0 3px;
+  background: rgb(214, 217, 223);
+  font-size: 12px;
+}
+
+.balsim-combo {
+  font-family: inherit;
+  font-size: 12px;
+  height: 20px;
+  padding: 0 2px;
+  border: 1px solid rgb(140, 145, 155);
+  border-radius: 3px;
+  background: linear-gradient(rgb(250, 250, 250), rgb(214, 217, 223));
+  color: #000;
+}
+
+.balsim-spinner {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 1px 3px;
+  border: 1px solid rgb(140, 145, 155);
+  border-radius: 3px;
+  background: #fff;
+  color: #000;
+}
+
+.balsim-slider {
+  accent-color: rgb(115, 140, 175);
+  margin: 0;
+  height: 27px;
+}
+
+.balsim-geometry-tf {
+  font-family: inherit;
+  font-size: 12px;
+  text-align: right;
+  background: rgb(214, 217, 223);
+  border: 2px solid rgb(214, 217, 223);
+  padding: 0 2px;
+  color: #000;
+}
+
+.balsim-button {
+  font-family: inherit;
+  font-size: 12px;
+  border: 1px solid rgb(120, 125, 135);
+  border-radius: 4px;
+  background: linear-gradient(rgb(250, 250, 250), rgb(214, 217, 223));
+  color: #000;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.balsim-button:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.balsim-button:active:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.balsim-button:disabled {
+  color: rgb(140, 140, 140);
+  cursor: default;
+  opacity: 0.75;
+}
+
+/* MainTabbedPane */
+.balsim-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px 4px 0;
+  height: 27px;
+  align-items: flex-end;
+}
+
+.balsim-tab {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 3px 12px;
+  border: 1px solid rgb(150, 155, 165);
+  border-bottom: none;
+  border-radius: 5px 5px 0 0;
+  background: linear-gradient(rgb(235, 237, 240), rgb(205, 209, 216));
+  color: #000;
+  cursor: pointer;
+}
+
+.balsim-tab-selected {
+  background: rgb(214, 217, 223);
+  font-weight: bold;
+  padding-bottom: 5px;
+}
+
+.balsim-tab:disabled {
+  color: rgb(150, 150, 150);
+  cursor: default;
+}
+
+.balsim-tab-body {
+  position: relative;
+  height: 273px;
+  border-top: 1px solid rgb(150, 155, 165);
+}
+
+/* Balancing weights JList */
+.balsim-list {
+  background: #fff;
+  border: 1px solid rgb(140, 145, 155);
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.balsim-list-item {
+  padding: 2px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.balsim-list-item-selected {
+  background: rgb(51, 102, 204);
+  color: #fff;
+}
+
+.balsim-list-disabled {
+  background: rgb(238, 238, 238);
+  color: rgb(140, 140, 140);
+}
+
+.balsim-list-disabled .balsim-list-item {
+  cursor: default;
+}
+
+.balsim-list:focus {
+  outline: 1px solid rgb(51, 102, 204);
+  outline-offset: -1px;
+}
+
+.balsim-vib-label {
+  border: 1px solid rgb(0, 0, 0);
+  border-radius: 6px;
+  text-align: center;
+  line-height: 28px;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.balsim-log {
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+  border: 1px solid rgb(140, 145, 155);
+  background: #fff;
+  color: #000;
+  resize: none;
+  padding: 4px;
+}
+
+/* MassAddDialog / Warning dialog */
+.balsim-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  z-index: 50;
+}
+
+.balsim-dialog {
+  margin-top: 200px;
+  background: rgb(214, 217, 223);
+  border: 1px solid rgb(110, 115, 125);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  min-width: 280px;
+}
+
+.balsim-dialog-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  background: linear-gradient(rgb(150, 170, 200), rgb(125, 151, 184));
+  color: #fff;
+  font-weight: bold;
+  font-size: 12px;
+  border-radius: 4px 4px 0 0;
+}
+
+.balsim-dialog-close {
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.balsim-dialog-body {
+  padding: 12px;
+}
+
+.balsim-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.balsim-dialog-buttons {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.balsim-spinner-wrap { display: inline-flex; align-items: stretch; }
+.balsim-spinner-wrap .balsim-spinner { flex: 1; min-width: 0; width: 100%; }
+.balsim-spinner-buttons { display: flex; flex-direction: column; width: 14px; }
+.balsim-spinner-buttons button { flex: 1; font-size: 6px; line-height: 1; padding: 0; border: 1px solid rgb(140,145,155); background: linear-gradient(rgb(250,250,250), rgb(214,217,223)); cursor: pointer; }

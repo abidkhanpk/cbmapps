@@ -23,6 +23,7 @@ const menu: MenuItem[] = [
       { href: '/simulators/signal-generator', icon: 'bi-activity', label: 'Signal Generator' },
       { href: '/simulators/spring-mass-system', icon: 'bi-diagram-3', label: 'Spring Mass System' },
       { href: '/simulators/mode-shapes-simulator', icon: 'bi-shuffle', label: 'Mode Shapes Demo' },
+      { href: '/simulators/rotor-balancing', icon: 'bi-bullseye', label: 'Rotor Balancing' },
     ],
   },
   { href: '/assets', icon: 'bi-building', label: 'Asset Register', permission: PERMISSIONS.VIEW_ASSET },

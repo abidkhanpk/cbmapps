@@ -16,7 +16,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:e2e": "playwright test",
-    "test:rotating-machine": "vitest --run --config \"app/(dashboard)/simulators/rotating-machine/vitest.config.ts\""
+    "test:rotating-machine": "vitest --run --config \"app/(dashboard)/simulators/rotating-machine/vitest.config.ts\"",
+    "test:rotor-balancing": "vitest --run --config \"app/(dashboard)/simulators/rotor-balancing/vitest.config.ts\""
   },
   "dependencies": {
     "@react-three/drei": "^9.103.0",
