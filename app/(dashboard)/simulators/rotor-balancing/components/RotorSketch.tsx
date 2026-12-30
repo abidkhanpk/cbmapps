@@ -7,6 +7,7 @@
 // to the RigidRotor fields they read.
 import { useEffect, useRef } from "react";
 import { RigidRotor } from "../lib/RigidRotor";
+import type { FlexAmplitudes } from "../lib/flexibleRotor";
 
 interface Props {
   rotor: RigidRotor;
@@ -14,6 +15,8 @@ interface Props {
   selectedMassIndex: number;
   drawingAngle: number;
   turningSense: number; // 1 = C.W., -1 = C.C.W. (RotorSketch.TurningSense)
+  // Modal flexing amplitudes; the rotor body itself bends with these.
+  flex?: FlexAmplitudes | null;
 }
 
 const PANEL_WIDTH = 638;
@@ -25,6 +28,7 @@ export default function RotorSketch({
   selectedMassIndex,
   drawingAngle,
   turningSense,
+  flex,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -131,6 +135,36 @@ export default function RotorSketch({
 
     const masses = rotor.getBalancingMassList();
 
+    // Flexing: vertical deflection of the shaft centreline at side-view
+    // x. Mode 1 arch sin(pi*u), mode 2 S-shape sin(2*pi*u), u measured
+    // between the bearings; each oscillates with shaft rotation at its
+    // modal phase, so the shape flips above each critical.
+    const deflect = (x: number): number => {
+      if (!flex || (flex.mode1Amp === 0 && flex.mode2Amp === 0)) return 0;
+      const u = (x - PED_W) / BearingSeparation;
+      const a1 =
+        flex.mode1Amp *
+        Math.sin(Math.PI * u) *
+        Math.cos(drawingAngle - (flex.mode1PhaseDeg * Math.PI) / 180.0);
+      const a2 =
+        flex.mode2Amp *
+        Math.sin(2.0 * Math.PI * u) *
+        Math.cos(drawingAngle - (flex.mode2PhaseDeg * Math.PI) / 180.0);
+      return a1 + a2;
+    };
+    const flexing = !!flex && (flex.mode1Amp > 0 || flex.mode2Amp > 0);
+    // Front-view centre offset (circular whirl: x in quadrature).
+    const centreU = (AxialStart + Width / 2.0) / BearingSeparation;
+    const centreDy = flexing ? deflect(PED_W + AxialStart + Width / 2.0) : 0;
+    const centreDx = flexing
+      ? flex.mode1Amp *
+          Math.sin(Math.PI * centreU) *
+          Math.sin(drawingAngle - (flex.mode1PhaseDeg * Math.PI) / 180.0) +
+        flex.mode2Amp *
+          Math.sin(2.0 * Math.PI * centreU) *
+          Math.sin(drawingAngle - (flex.mode2PhaseDeg * Math.PI) / 180.0)
+      : 0;
+
     // drawMassesSideView(front)
     const drawMassesSideView = (front: boolean) => {
       const md = 10.0 / Scale;
@@ -143,7 +177,8 @@ export default function RotorSketch({
           const cx = PED_W + AxialStart + m.getAxialPosition() - md / 2.0;
           const cy =
             -turningSense * m.getRadius() * Math.sin((m.getAngle() * Math.PI) / 180.0) -
-            md / 2.0;
+            md / 2.0 +
+            deflect(PED_W + AxialStart + m.getAxialPosition());
           drawFill(
             ellipse(cx, cy, md, md),
             i === selectedMassIndex
@@ -310,7 +345,23 @@ export default function RotorSketch({
 
     // drawRotorBodySideView()
     const drawRotorBodySideView = () => {
-      drawFill(rect(PED_W + AxialStart, -Radius, Width, 2.0 * Radius), RigidRotor.SK_ROTOR_COLOR);
+      if (!flexing) {
+        drawFill(rect(PED_W + AxialStart, -Radius, Width, 2.0 * Radius), RigidRotor.SK_ROTOR_COLOR);
+      } else {
+        // The rotor body itself bends: top and bottom edges follow the
+        // deflection shape across its width.
+        const steps = 40;
+        const pts: [number, number][] = [];
+        for (let k = 0; k <= steps; k++) {
+          const x = PED_W + AxialStart + (Width * k) / steps;
+          pts.push([x, deflect(x) + Radius]);
+        }
+        for (let k = steps; k >= 0; k--) {
+          const x = PED_W + AxialStart + (Width * k) / steps;
+          pts.push([x, deflect(x) - Radius]);
+        }
+        drawFill(poly(pts), RigidRotor.SK_ROTOR_COLOR);
+      }
       if (!drawMasses) {
         g2.strokeStyle = RigidRotor.SK_LINE_COLOR;
         for (let i = 0; i < RigidRotor.SK_ROTOR_SEGMENTS; i++) {
@@ -320,12 +371,20 @@ export default function RotorSketch({
               Math.PI * 2) %
             (Math.PI * 2);
           if (tempAng < Math.PI / 2 || tempAng > (Math.PI * 3.0) / 2.0) {
-            line(
-              PED_W + AxialStart,
-              Radius * Math.sin(tempAng),
-              PED_W + AxialStart + Width,
-              Radius * Math.sin(tempAng),
-            );
+            const yOff = Radius * Math.sin(tempAng);
+            if (!flexing) {
+              line(PED_W + AxialStart, yOff, PED_W + AxialStart + Width, yOff);
+            } else {
+              g2.beginPath();
+              const steps = 40;
+              for (let k = 0; k <= steps; k++) {
+                const x = PED_W + AxialStart + (Width * k) / steps;
+                const y = deflect(x) + yOff;
+                if (k === 0) g2.moveTo(x, y);
+                else g2.lineTo(x, y);
+              }
+              g2.stroke();
+            }
           }
         }
       }
@@ -334,7 +393,12 @@ export default function RotorSketch({
     // drawRotorBodyFrontView()
     const drawRotorBodyFrontView = () => {
       drawFill(
-        ellipse(MaxX - 2.0 * Radius, -Radius, 2.0 * Radius, 2.0 * Radius),
+        ellipse(
+          MaxX - 2.0 * Radius + centreDx,
+          -Radius + centreDy,
+          2.0 * Radius,
+          2.0 * Radius,
+        ),
         RigidRotor.SK_ROTOR_COLOR,
       );
       g2.strokeStyle = RigidRotor.SK_LINE_COLOR;
@@ -343,10 +407,10 @@ export default function RotorSketch({
           ((i * 2 * Math.PI) / RigidRotor.SK_ROTOR_SEGMENTS - drawingAngle) %
           (Math.PI * 2);
         line(
-          MaxX - Radius + SHAFT_R * Math.cos(tempAng),
-          SHAFT_R * Math.sin(tempAng),
-          MaxX - Radius + Radius * Math.cos(tempAng),
-          Radius * Math.sin(tempAng),
+          MaxX - Radius + centreDx + SHAFT_R * Math.cos(tempAng),
+          centreDy + SHAFT_R * Math.sin(tempAng),
+          MaxX - Radius + centreDx + Radius * Math.cos(tempAng),
+          centreDy + Radius * Math.sin(tempAng),
         );
       }
       if (drawMasses) {
@@ -369,16 +433,27 @@ export default function RotorSketch({
     // DrawDimension field is never set anywhere in the applet (always 0),
     // so it draws nothing.
     if (drawMasses) drawMassesSideView(false);
-    if (AxialStart < BearingSeparation) {
+    const shaftLength =
+      AxialStart < BearingSeparation
+        ? BearingSeparation + 2.0 * BEARING
+        : AxialStart + Width + BEARING;
+    if (!flexing) {
       drawFill(
-        rect(PED_W - BEARING, -SHAFT_R, BearingSeparation + 2.0 * BEARING, 2.0 * SHAFT_R),
+        rect(PED_W - BEARING, -SHAFT_R, shaftLength, 2.0 * SHAFT_R),
         RigidRotor.SK_SHAFT_COLOR,
       );
     } else {
-      drawFill(
-        rect(PED_W - BEARING, -SHAFT_R, AxialStart + Width + BEARING, 2.0 * SHAFT_R),
-        RigidRotor.SK_SHAFT_COLOR,
-      );
+      const steps = 60;
+      const pts: [number, number][] = [];
+      for (let k = 0; k <= steps; k++) {
+        const x = PED_W - BEARING + (shaftLength * k) / steps;
+        pts.push([x, deflect(x) + SHAFT_R]);
+      }
+      for (let k = steps; k >= 0; k--) {
+        const x = PED_W - BEARING + (shaftLength * k) / steps;
+        pts.push([x, deflect(x) - SHAFT_R]);
+      }
+      drawFill(poly(pts), RigidRotor.SK_SHAFT_COLOR);
     }
     drawPedestalsBearingsSideView();
     drawRotorBodySideView();
@@ -394,7 +469,12 @@ export default function RotorSketch({
     drawRotorBodyFrontView();
     if (!rotor.isOverHung()) drawPedestalBearingFrontView();
     drawFill(
-      ellipse(MaxX - Radius - SHAFT_R, -SHAFT_R, 2.0 * SHAFT_R, 2.0 * SHAFT_R),
+      ellipse(
+        MaxX - Radius - SHAFT_R + centreDx,
+        -SHAFT_R + centreDy,
+        2.0 * SHAFT_R,
+        2.0 * SHAFT_R,
+      ),
       RigidRotor.SK_SHAFT_COLOR,
     );
     if (drawMasses) drawTurningSenseArrow();

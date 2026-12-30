@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { RigidRotor } from "../lib/RigidRotor";
 import { ExcentricMass } from "../lib/ExcentricMass";
 import {
+  flexAmplitudes,
   flexibleVibration,
   isFlexibleBranch,
   modalFactor,
@@ -132,6 +133,24 @@ describe("flexible rotor model", () => {
     // zeta2 = 12%, peak = 1/(2*0.12) = 4.1667
     close(flex1.getMag() / rigid1.getMag(), 4.1667, 1e-4);
     close(angleDiff(flex1.getAng(), flex2.getAng()), 180, 1e-6);
+  });
+
+  it("flex amplitudes: zero rigid, arch at Fn1, S-mode weight from couple", () => {
+    const rotor = new RigidRotor();
+    rotor.addExcentricMass(new ExcentricMass(0.1, 0, 0.25, 0.5));
+    const state = { overhung: false, mountStiffnessSlider: 50, zeta1: 0.08 };
+    const rigid = flexAmplitudes(rotor, 30, state);
+    expect(rigid.mode1Amp).toBe(0);
+    const atFn1 = flexAmplitudes(rotor, 50, state);
+    expect(atFn1.mode1Amp).toBeGreaterThan(0.1);
+    expect(atFn1.mode2Amp).toBeLessThan(atFn1.mode1Amp * 0.2);
+
+    const couple = new RigidRotor();
+    couple.addExcentricMass(new ExcentricMass(0.1, 0, 0.0, 0.5));
+    couple.addExcentricMass(new ExcentricMass(0.1, 180, 0.5, 0.5));
+    const atFn2 = flexAmplitudes(couple, 72, state);
+    expect(atFn2.mode2Amp).toBeGreaterThan(0.05);
+    expect(atFn2.mode1Amp).toBeLessThan(atFn2.mode2Amp * 0.2);
   });
 
   it("UI wiring: zeta slider Low/High, Mass/Fn toggle, help, speed spinner", () => {

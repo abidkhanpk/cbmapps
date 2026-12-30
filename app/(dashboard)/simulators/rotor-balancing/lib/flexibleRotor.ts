@@ -185,3 +185,78 @@ export function flexibleVibration(
   const vib = fromCartesian(divide(modalForce, impedance));
   return rotor.applyMeasurementNoise(vib, noiseFactor);
 }
+
+// Visual flexing amplitudes for the sketch: how strongly each mode is
+// excited at the current speed, weighted by how the actual unbalance
+// force splits between in-phase (mode 1) and out-of-phase (mode 2).
+// Amplitude is in sketch metres (exaggerated, capped); phase is the
+// modal response phase so the shape flips above each critical.
+export interface FlexAmplitudes {
+  mode1Amp: number;
+  mode1PhaseDeg: number;
+  mode2Amp: number;
+  mode2PhaseDeg: number;
+}
+
+export function flexAmplitudes(
+  rotor: RigidRotor,
+  runningSpeedHz: number,
+  state: FlexibleState,
+): FlexAmplitudes {
+  const zero: FlexAmplitudes = {
+    mode1Amp: 0,
+    mode1PhaseDeg: 0,
+    mode2Amp: 0,
+    mode2PhaseDeg: 0,
+  };
+  const { fn1Hz, fn2Hz } = naturalFrequencies(
+    rotor.getTotalMass(),
+    state.mountStiffnessSlider,
+    rotor.getBearingSeparation(),
+  );
+  if (!isFlexibleBranch(state.overhung, runningSpeedHz, fn1Hz)) return zero;
+  const omega = runningSpeedHz * 2.0 * Math.PI;
+  const force1 = toCartesian(rotor.getBearingForce(1, omega));
+  const force2 = toCartesian(rotor.getBearingForce(2, omega));
+  const inPhase: Cartesian = {
+    re: (force1.re + force2.re) / 2.0,
+    im: (force1.im + force2.im) / 2.0,
+  };
+  const outOfPhase: Cartesian = {
+    re: (force1.re - force2.re) / 2.0,
+    im: (force1.im - force2.im) / 2.0,
+  };
+  const magIn = Math.sqrt(inPhase.re ** 2 + inPhase.im ** 2);
+  const magOut = Math.sqrt(outOfPhase.re ** 2 + outOfPhase.im ** 2);
+  const total = magIn + magOut;
+  if (total === 0) return zero;
+  const visual = (
+    ratio: number,
+    zeta: number,
+    weight: number,
+    force: Cartesian,
+  ) => {
+    const h = toCartesian(modalFactor(ratio, zeta));
+    // Modal response beyond the rigid baseline.
+    const q: Cartesian = { re: h.re - 1.0, im: h.im };
+    const qMag = Math.sqrt(q.re ** 2 + q.im ** 2);
+    const amp = Math.min(0.18, 0.035 * qMag) * weight;
+    const phaseDeg =
+      ((Math.atan2(q.im, q.re) + Math.atan2(force.im, force.re)) * 180.0) /
+      Math.PI;
+    return { amp, phaseDeg };
+  };
+  const m1 = visual(runningSpeedHz / fn1Hz, state.zeta1, magIn / total, inPhase);
+  const m2 = visual(
+    runningSpeedHz / fn2Hz,
+    zeta2FromZeta1(state.zeta1),
+    magOut / total,
+    outOfPhase,
+  );
+  return {
+    mode1Amp: m1.amp,
+    mode1PhaseDeg: m1.phaseDeg,
+    mode2Amp: m2.amp,
+    mode2PhaseDeg: m2.phaseDeg,
+  };
+}
