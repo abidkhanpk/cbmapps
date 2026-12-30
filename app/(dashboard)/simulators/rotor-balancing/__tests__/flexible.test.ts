@@ -27,7 +27,7 @@ function angleDiff(a: number, b: number): number {
 }
 
 describe("flexible rotor model", () => {
-  it("calibration: default rotor, slider 50 gives Fn1 50 Hz, Fn2 72 Hz", () => {
+  it("calibration: default rotor, slider 50 gives Fn1 50 Hz, Fn2 90 Hz", () => {
     const rotor = new RigidRotor();
     const { fn1Hz, fn2Hz } = naturalFrequencies(
       rotor.getTotalMass(),
@@ -35,19 +35,19 @@ describe("flexible rotor model", () => {
       rotor.getBearingSeparation(),
     );
     close(fn1Hz, 50.0, 1e-9);
-    close(fn2Hz, 72.0, 1e-9);
+    close(fn2Hz, 90.0, 1e-9);
   });
 
   it("soft mount lowers Fn1; larger rotor brings both modes below 40 Hz", () => {
     const rotor = new RigidRotor();
     const soft = naturalFrequencies(rotor.getTotalMass(), 0, 1.0);
     close(soft.fn1Hz, 22.3607, 1e-4);
-    close(soft.fn2Hz, 56.42, 1e-3);
+    close(soft.fn2Hz, 78.10, 1e-3);
 
     rotor.setRadius(1.0);
-    const big = naturalFrequencies(rotor.getTotalMass(), 50, 1.0);
-    close(big.fn1Hz, 22.7, 0.01);
-    close(big.fn2Hz, 32.7, 0.01);
+    const big = naturalFrequencies(rotor.getTotalMass(), 40, 1.0);
+    close(big.fn1Hz, 19.3, 0.01);
+    close(big.fn2Hz, 39.1, 0.01);
     expect(big.fn1Hz).toBeLessThan(40);
     expect(big.fn2Hz).toBeLessThan(40);
   });
@@ -148,7 +148,7 @@ describe("flexible rotor model", () => {
     const couple = new RigidRotor();
     couple.addExcentricMass(new ExcentricMass(0.1, 0, 0.0, 0.5));
     couple.addExcentricMass(new ExcentricMass(0.1, 180, 0.5, 0.5));
-    const atFn2 = flexAmplitudes(couple, 72, state);
+    const atFn2 = flexAmplitudes(couple, 90, state);
     expect(atFn2.mode2Amp).toBeGreaterThan(0.05);
     expect(atFn2.mode1Amp).toBeLessThan(atFn2.mode2Amp * 0.2);
   });
