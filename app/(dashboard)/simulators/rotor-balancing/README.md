@@ -81,7 +81,7 @@ range) coupled by shaft stiffness (bearing separation, 1/L^3). Mode 1
 is in-phase at the bearings, mode 2 out-of-phase; these are lumped
 bearing-plane modes, not shaft bending shapes. Fn1/Fn2 are shown with
 the rotor mass under the diagram (one toggle for the whole line);
-default rotor at slider 50 gives Fn1 50 Hz, Fn2 72 Hz, so the default
+default rotor at slider 50 gives Fn1 50 Hz, Fn2 90 Hz, so the default
 setup stays rigid. Larger rotor mass and/or softer mount bring one or
 both modes below 40 Hz. Modal factors blend from exactly 1 at
 0.80 * Fn to the standard unbalance response at Fn (peak 1/(2*zeta),

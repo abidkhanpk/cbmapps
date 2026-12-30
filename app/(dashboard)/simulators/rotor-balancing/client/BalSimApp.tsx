@@ -76,6 +76,7 @@ export default function BalSimApp() {
     "stopped" | "ramping-up" | "at-speed" | "coasting-down"
   >("stopped");
   const [rampEnabled, setRampEnabled] = useState(true);
+  const [rampRate, setRampRate] = useState(1.0);
   const [pinned, setPinned] = useState<{
     b1: VibrationLabelState;
     b2: VibrationLabelState;
@@ -123,6 +124,8 @@ export default function BalSimApp() {
   phaseRef.current = phase;
   const rampEnabledRef = useRef(rampEnabled);
   rampEnabledRef.current = rampEnabled;
+  const rampRateRef = useRef(rampRate);
+  rampRateRef.current = rampRate;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
 
@@ -546,11 +549,11 @@ export default function BalSimApp() {
     const prev = actualSpeedRef.current;
     let next = prev;
     if (phaseRef.current === "ramping-up") {
-      const duration = rampEnabledRef.current ? 8 : 3;
+      const duration = (rampEnabledRef.current ? 8 : 3) / rampRateRef.current;
       next = prev + (speedRef.current / duration) * dt;
       if (next >= speedRef.current) next = speedRef.current;
     } else if (phaseRef.current === "coasting-down") {
-      const duration = rampEnabledRef.current ? 20 : 3;
+      const duration = (rampEnabledRef.current ? 20 : 3) / rampRateRef.current;
       // Exponential coast-down, effectively stopped within the duration.
       next = prev * Math.exp(-dt / (duration / 3.5));
       if (next < 15) next = 0;
@@ -991,7 +994,7 @@ export default function BalSimApp() {
                   <span className="balsim-titled-title">Controls</span>
                   <button
                     className="balsim-button"
-                    style={{ ...abs(12, 24, 59, 50), background: "rgb(0,164,0)" }}
+                    style={{ ...abs(12, 20, 59, 42), background: "rgb(0,164,0)" }}
                     title="Start simulation"
                     disabled={phase === "ramping-up" || phase === "at-speed"}
                     onClick={startRotor}
@@ -1000,13 +1003,48 @@ export default function BalSimApp() {
                   </button>
                   <button
                     className="balsim-button"
-                    style={{ ...abs(12, 92, 59, 50), background: "rgb(164,0,0)" }}
+                    style={{ ...abs(12, 68, 59, 42), background: "rgb(164,0,0)" }}
                     title="Stop simulation"
                     disabled={phase === "stopped" || phase === "coasting-down"}
                     onClick={stopRotor}
                   >
                     Stop
                   </button>
+                  <label
+                    className="balsim-toggle"
+                    style={{ ...abs(4, 114, 76, 18), fontSize: 10.5 }}
+                    title="Acceleration/deceleration. On: 8 s run-up, 20 s coast-down at 1x rate. Off: 3 s each way."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={rampEnabled}
+                      onChange={(e) => setRampEnabled(e.target.checked)}
+                    />
+                    <span className="balsim-toggle-track" />
+                    Accel/Decel
+                  </label>
+                  {rampEnabled && (
+                    <>
+                      <div
+                        style={{ ...abs(4, 132, 76, 14), fontSize: 10.5 }}
+                        title="Ramp rate: how fast acceleration/deceleration proceeds. Takes effect immediately, even mid-ramp."
+                      >
+                        Rate {rampRate.toFixed(1)}x
+                      </div>
+                      <input
+                        type="range"
+                        className="balsim-slider"
+                        style={abs(4, 146, 76, 18)}
+                        min={0.2}
+                        max={3}
+                        step={0.1}
+                        value={rampRate}
+                        title="Ramp rate: how fast acceleration/deceleration proceeds. Takes effect immediately, even mid-ramp."
+                        aria-label="Acceleration deceleration rate"
+                        onChange={(e) => setRampRate(Number(e.target.value))}
+                      />
+                    </>
+                  )}
                 </div>
 
                 {/* SpeedPanel (10,180,83,80): modal-balancing speed
@@ -1044,19 +1082,6 @@ export default function BalSimApp() {
                     {phase === "coasting-down" &&
                       Math.round(actualSpeed) + " rpm ↓"}
                   </div>
-                  <label
-                    className="balsim-toggle"
-                    style={{ ...abs(4, 68, 76, 18), fontSize: 10.5 }}
-                    title="Acceleration/deceleration. On: 8 s run-up, 20 s coast-down. Off: 3 s each way."
-                  >
-                    <input
-                      type="checkbox"
-                      checked={rampEnabled}
-                      onChange={(e) => setRampEnabled(e.target.checked)}
-                    />
-                    <span className="balsim-toggle-track" />
-                    Accel/Decel
-                  </label>
                 </div>
 
                 {/* BalancingMassPanel (100,10,300,250) */}

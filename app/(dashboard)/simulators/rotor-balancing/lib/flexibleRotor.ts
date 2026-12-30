@@ -16,7 +16,7 @@ import { Complex } from "./Complex";
 import type { RigidRotor } from "./RigidRotor";
 
 // Calibration: default rotor (241.715 kg, bearing separation 1.0 m) at
-// mount slider 50 gives Fn1 = 50 Hz and Fn2 = 72 Hz, so the default
+// mount slider 50 gives Fn1 = 50 Hz and Fn2 = 90 Hz (ratio 1.80), so the default
 // setup at 1800 rpm (30 Hz) stays in the rigid branch.
 const REFERENCE_MASS_KG = 241.71544365996223;
 const REFERENCE_PLANE_MASS_KG = REFERENCE_MASS_KG / 2.0;
@@ -24,7 +24,7 @@ const MOUNT_STIFFNESS_REF_N_PER_M =
   REFERENCE_PLANE_MASS_KG * Math.pow(2.0 * Math.PI * 50.0, 2);
 const SHAFT_COUPLING_REF_N_PER_M =
   (REFERENCE_PLANE_MASS_KG *
-    (Math.pow(2.0 * Math.PI * 72.0, 2) - Math.pow(2.0 * Math.PI * 50.0, 2))) /
+    (Math.pow(2.0 * Math.PI * 90.0, 2) - Math.pow(2.0 * Math.PI * 50.0, 2))) /
   2.0;
 
 // Mount slider 0..100 maps logarithmically to mount stiffness:
