@@ -75,7 +75,7 @@ export default function BalSimApp() {
   const [phase, setPhase] = useState<
     "stopped" | "ramping-up" | "at-speed" | "coasting-down"
   >("stopped");
-  const [rampEnabled, setRampEnabled] = useState(true);
+  const [rampEnabled, setRampEnabled] = useState(false);
   const [rampRate, setRampRate] = useState(1.0);
   const [pinned, setPinned] = useState<{
     b1: VibrationLabelState;
