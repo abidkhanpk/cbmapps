@@ -769,22 +769,9 @@ export default function BalSimApp() {
           <div style={abs(70, 5, 73)} className="balsim-label">
             Front view
           </div>
-          <div style={abs(462, 5, 73)} className="balsim-label">
+          <div style={abs(510, 5, 73)} className="balsim-label">
             Side view
           </div>
-          <label
-            className="balsim-toggle"
-            style={abs(552, 2, 92, 18)}
-            title="Show the rotor flexing in its mode shapes in the flexible regime"
-          >
-            <input
-              type="checkbox"
-              checked={showFlex}
-              onChange={(e) => setShowFlex(e.target.checked)}
-            />
-            <span className="balsim-toggle-track" />
-            Flexing
-          </label>
           <div style={abs(6, 21, 638, 220)}>
             <RotorSketch
               rotor={rotor}
@@ -803,7 +790,7 @@ export default function BalSimApp() {
               }
             />
           </div>
-          <label className="balsim-toggle" style={abs(10, 240, 178, 18)}>
+          <label className="balsim-toggle" style={abs(10, 222, 178, 18)}>
             <input
               type="checkbox"
               checked={showMassFn}
@@ -811,6 +798,19 @@ export default function BalSimApp() {
             />
             <span className="balsim-toggle-track" />
             Show system properties
+          </label>
+          <label
+            className="balsim-toggle"
+            style={abs(196, 222, 92, 18)}
+            title="Show the rotor flexing in its mode shapes in the flexible regime"
+          >
+            <input
+              type="checkbox"
+              checked={showFlex}
+              onChange={(e) => setShowFlex(e.target.checked)}
+            />
+            <span className="balsim-toggle-track" />
+            Flexing
           </label>
           {showMassFn && (
             <div
