@@ -229,10 +229,13 @@ export default function HelpDialog({ onClose }: { onClose: () => void }) {
               start clean.
             </li>
             <li>
-              <strong>Mode 1.</strong> Stop, set speed to about
-              0.85–0.95 × Fn1 (use the Speed spinner in the Balance tab;
-              the job and weights are kept), Start, and record both
-              bearings. Mode 1 dominates: readings are largely in-phase and
+              <strong>Mode 1.</strong> Set speed to about
+              0.85–0.95 × Fn1 with the Speed spinner in the Balance tab.
+              The spinner is a live setpoint: change it while running
+              and the rotor ramps to the new speed in real time, up or
+              down, through any critical in between — no stop needed,
+              and the job and weights are kept. Record both bearings
+              once it settles (green ✓). Mode 1 dominates: readings are largely in-phase and
               large. Add a trial set shaped for mode 1 — mass near midspan,
               or in-phase masses in two planes — run at the same speed, and
               calculate the correction exactly as in single-plane work: the

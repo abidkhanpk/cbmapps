@@ -88,10 +88,11 @@ both modes below 40 Hz. Modal factors blend from exactly 1 at
 phase -90 degrees at Fn, approaching -180 degrees above). Damping
 zeta is set by the Flexible rotor slider (Low-High, 1%-15%, default
 8%, Set up only); zeta2 = 1.5 * zeta1, both values shown on the
-mass/Fn line. A speed spinner in the Balance tab supports modal runs
-just below each critical without erasing the job; it recomputes
-bearing impedance at the new speed and does not regenerate the
-initial unbalance. The sketch shows the rotor body itself flexing
+mass/Fn line. The Balance-tab speed spinner is a live setpoint:
+changing it while running ramps the actual speed to the new value
+in real time, up or down through any critical in between, without
+erasing the job or regenerating the initial unbalance; bearing
+impedance follows the actual speed on every ramp tick. The sketch shows the rotor body itself flexing
 (mode 1 arch, mode 2 S-shape, oscillating at modal phase; Flexing
 toggle). The animation is a resonance-zone mode-shape display: it
 fades in from 0.80 * Fn, peaks at Fn, and fades to zero at the
@@ -100,13 +101,16 @@ so the S-shape shows at Fn2 even for static unbalance (which
 physically barely excites mode 2), scaled by residual unbalance so
 a corrected rotor stops flexing. Readings use the true modal force
 split throughout.
-Overhung flexible physics (cantilever modes,
-gyroscopic splitting) is a possible later phase.
+Overhung flexible physics: disc translation + tilt model, default
+Fn1 40 Hz, tilt critical shown only for a wide rotor (thin disc has
+none under gyroscopic stiffening).
 
-Run-up/coast-down ramp (toggle in the Balance tab Speed panel): on =
-8 s run-up, 20 s exponential coast-down; off = 3 s each way. Readings
-follow actual speed, critical-speed crossings are logged, and actual
-rpm is shown. The Pin button captures Left/Right values like an
+Run-up/coast-down ramp (Accel/Decel toggle in Controls): on =
+8 s run-up, 20 s exponential coast-down; off = 3 s each way, Rate
+slider 0.2x-3.0x live. Real-time setpoint changes while running use
+the same ramp (lib/speedRamp.ts). Readings follow actual speed,
+critical-speed crossings are logged, and actual rpm is shown with
+up/down/at-speed indication. The Pin button captures Left/Right values like an
 analyzer; pinned values survive stopping, Start releases the pin.
 Finish opens an in-app report dialog (summary, weights, log) with a
 PDF download generated in the browser (`lib/reportPdf.ts`, no library

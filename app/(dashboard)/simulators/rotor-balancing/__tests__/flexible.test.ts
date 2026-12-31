@@ -313,6 +313,9 @@ describe("flexible rotor model", () => {
     expect(app.includes("abs(10, 243, 630, 15)")).toBe(true);
     expect(app.includes("balsim-help-button")).toBe(true);
     expect(app.includes("changeBalanceSpeed")).toBe(true);
+    // Speed spinner is a live setpoint, usable while running.
+    expect(app.includes("ramps to the new speed in real time")).toBe(true);
+    expect(app.includes("Stop the rotor to change speed")).toBe(false);
     expect(app.includes("Fn1 ")).toBe(true);
     expect(help.includes("Single-plane balancing")).toBe(true);
     expect(help.includes("Two-plane rigid balancing")).toBe(true);

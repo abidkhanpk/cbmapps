@@ -30,6 +30,11 @@ import {
   overhungFlexAmplitude,
   overhungFrequencies,
 } from "../lib/overhungRotor";
+import {
+  nextActualSpeed,
+  phaseForSetpoint,
+  type RotorPhase,
+} from "../lib/speedRamp";
 import MassAddDialog from "../components/MassAddDialog";
 import SpinnerInput from "../components/SpinnerInput";
 import { dialogKeyDown } from "../components/dialogKeyboard";
@@ -77,9 +82,7 @@ export default function BalSimApp() {
   const [helpOpen, setHelpOpen] = useState(false);
   // Run-up / coast-down ramp and pinned vibration capture.
   const [actualSpeed, setActualSpeed] = useState(0);
-  const [phase, setPhase] = useState<
-    "stopped" | "ramping-up" | "at-speed" | "coasting-down"
-  >("stopped");
+  const [phase, setPhase] = useState<RotorPhase>("stopped");
   const [rampEnabled, setRampEnabled] = useState(false);
   const [rampRate, setRampRate] = useState(1.0);
   const [pinned, setPinned] = useState<{
@@ -160,6 +163,9 @@ export default function BalSimApp() {
   const updateVibrationData = vibRef.current;
 
   const rampTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Simulated TIME_START is charged once per start command, not for
+  // every real-time setpoint change while already running.
+  const chargeStartTimeRef = useRef(false);
   const animateTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const vibTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(
@@ -439,21 +445,50 @@ export default function BalSimApp() {
     );
   };
 
-  // Balance-tab speed change for modal runs: impedance is recomputed
-  // at the new speed (otherwise rigid-branch displacement would scale
-  // with speed squared); the initial unbalance is not regenerated.
+  // Balance-tab speed setpoint, live in real time: changing it while
+  // the rotor is turning ramps the actual speed to the new value
+  // (up or down, through any critical in between) without stopping.
+  // Bearing impedance follows the actual speed on every ramp tick;
+  // the initial unbalance is never regenerated. While stopped the
+  // impedance is recomputed at the setpoint, as before.
   const changeBalanceSpeed = (newSpeed: number) => {
     if (newSpeed === speed) return;
     setSpeed(newSpeed);
-    rotor.updateBearingStiffness(
-      mountStiffness / 100.0,
-      (newSpeed * 2.0 * Math.PI) / 60.0,
-    );
-    if (jobStarted) {
-      addLogItem("Speed changed to " + Math.round(newSpeed) + " rpm");
-      const line = flexibleLogLine(newSpeed);
-      if (line) addLogItem(line);
+    speedRef.current = newSpeed;
+    if (phaseRef.current === "stopped") {
+      rotor.updateBearingStiffness(
+        mountStiffness / 100.0,
+        (newSpeed * 2.0 * Math.PI) / 60.0,
+      );
+      if (jobStarted) {
+        addLogItem("Speed changed to " + Math.round(newSpeed) + " rpm");
+        const line = flexibleLogLine(newSpeed);
+        if (line) addLogItem(line);
+      }
+      refresh();
+      return;
     }
+    // Running (including coasting down after Stop): the new
+    // setpoint takes over from here. A setpoint change from
+    // at-speed or coast-down is not a new start, so no TIME_START
+    // charge; one during the initial run-up keeps that charge.
+    if (
+      phaseRef.current === "at-speed" ||
+      phaseRef.current === "coasting-down"
+    ) {
+      chargeStartTimeRef.current = false;
+    }
+    setRunning(true);
+    setDrawMasses(false);
+    const nextPhase = phaseForSetpoint(actualSpeedRef.current, newSpeed);
+    setPhase(nextPhase);
+    phaseRef.current = nextPhase;
+    if (rampTimer.current) clearInterval(rampTimer.current);
+    if (nextPhase !== "at-speed") {
+      rampTimer.current = setInterval(rampTick, 100);
+    }
+    // No log line per spinner step: reaching the setpoint logs
+    // "Rotor at speed ..." with the readings there.
     refresh();
   };
 
@@ -547,11 +582,21 @@ export default function BalSimApp() {
     }
   };
 
-  const finishRunUp = () => {
+  const finishRampToSpeed = () => {
     setPhase("at-speed");
     phaseRef.current = "at-speed";
-    clock.addTime(TIME_START);
-    addLogItem("Rotor at speed, vibration " + updateVibrationData.getVib(0.5));
+    if (chargeStartTimeRef.current) {
+      chargeStartTimeRef.current = false;
+      clock.addTime(TIME_START);
+    }
+    addLogItem(
+      "Rotor at speed " +
+        Math.round(speedRef.current) +
+        " rpm, vibration " +
+        updateVibrationData.getVib(0.5),
+    );
+    const line = flexibleLogLine(speedRef.current);
+    if (line) addLogItem(line);
     refresh();
   };
 
@@ -574,21 +619,16 @@ export default function BalSimApp() {
   };
 
   const rampTick = () => {
-    const dt = 0.1;
     const prev = actualSpeedRef.current;
-    let next = prev;
-    if (phaseRef.current === "ramping-up") {
-      const duration = (rampEnabledRef.current ? 8 : 3) / rampRateRef.current;
-      next = prev + (speedRef.current / duration) * dt;
-      if (next >= speedRef.current) next = speedRef.current;
-    } else if (phaseRef.current === "coasting-down") {
-      const duration = (rampEnabledRef.current ? 20 : 3) / rampRateRef.current;
-      // Exponential coast-down, effectively stopped within the duration.
-      next = prev * Math.exp(-dt / (duration / 3.5));
-      if (next < 15) next = 0;
-    } else {
-      return;
-    }
+    const step = nextActualSpeed({
+      actualRpm: prev,
+      targetRpm: speedRef.current,
+      phase: phaseRef.current,
+      rampEnabled: rampEnabledRef.current,
+      rampRate: rampRateRef.current,
+      dtSeconds: 0.1,
+    });
+    const next = step.nextRpm;
     actualSpeedRef.current = next;
     setActualSpeed(next);
     if (next > 0) {
@@ -598,10 +638,10 @@ export default function BalSimApp() {
       );
     }
     logCriticalCrossings(prev, next);
-    if (phaseRef.current === "ramping-up" && next >= speedRef.current) {
+    if (step.reachedTarget) {
       if (rampTimer.current) clearInterval(rampTimer.current);
-      finishRunUp();
-    } else if (phaseRef.current === "coasting-down" && next === 0) {
+      finishRampToSpeed();
+    } else if (step.stopped) {
       finishCoastDown();
     }
   };
@@ -612,8 +652,10 @@ export default function BalSimApp() {
     setRunning(true);
     setDrawMasses(false);
     setDrawingAngle(0);
-    setPhase("ramping-up");
-    phaseRef.current = "ramping-up";
+    chargeStartTimeRef.current = true;
+    const startPhase = phaseForSetpoint(actualSpeedRef.current, speed);
+    setPhase(startPhase);
+    phaseRef.current = startPhase;
     if (vibTimer.current) clearInterval(vibTimer.current);
     vibTimer.current = setInterval(() => updateVibrationData.actionPerformed(), 300);
     if (animateTimer.current) clearInterval(animateTimer.current);
@@ -632,8 +674,6 @@ export default function BalSimApp() {
     setJobStarted(true);
     setFinishEnabled(true);
     addLogItem("Rotor start command");
-    const flexLine = flexibleLogLine(speed);
-    if (flexLine) addLogItem(flexLine);
     refresh();
   };
 
@@ -1044,7 +1084,11 @@ export default function BalSimApp() {
                     className="balsim-button"
                     style={{ ...abs(12, 20, 59, 42), background: "rgb(0,164,0)" }}
                     title="Start simulation"
-                    disabled={phase === "ramping-up" || phase === "at-speed"}
+                    disabled={
+                      phase === "ramping-up" ||
+                      phase === "ramping-down" ||
+                      phase === "at-speed"
+                    }
                     onClick={startRotor}
                   >
                     Start
@@ -1095,8 +1139,9 @@ export default function BalSimApp() {
                   )}
                 </div>
 
-                {/* SpeedPanel (10,180,83,80): modal-balancing speed
-                    changes without leaving the Balance tab. */}
+                {/* SpeedPanel (10,180,83,80): live speed setpoint.
+                    Changing it while running ramps the actual speed
+                    to the new value in real time, up or down. */}
                 <div className="balsim-titled" style={abs(10, 180, 83, 90)}>
                   <span className="balsim-titled-title" style={{ top: 0 }}>Speed</span>
                   <SpinnerInput
@@ -1106,9 +1151,8 @@ export default function BalSimApp() {
                     max={7200}
                     step={10}
                     value={speed}
-                    title="Operating speed in revolutions per minute. Stop the rotor to change speed for modal balancing runs."
+                    title="Operating speed setpoint in revolutions per minute. Change it any time: while running, the rotor ramps to the new speed in real time."
                     ariaLabel="Operating speed in revolutions per minute"
-                    disabled={running}
                     onCommit={changeBalanceSpeed}
                   />
                   <div
@@ -1127,7 +1171,8 @@ export default function BalSimApp() {
                       Math.round(actualSpeed) + " rpm ↑"}
                     {phase === "at-speed" &&
                       Math.round(actualSpeed) + " rpm ✓"}
-                    {phase === "coasting-down" &&
+                    {(phase === "ramping-down" ||
+                      phase === "coasting-down") &&
                       Math.round(actualSpeed) + " rpm ↓"}
                   </div>
                 </div>
