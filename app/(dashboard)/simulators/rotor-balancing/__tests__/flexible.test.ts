@@ -316,6 +316,9 @@ describe("flexible rotor model", () => {
     // Speed spinner is a live setpoint, usable while running.
     expect(app.includes("ramps to the new speed in real time")).toBe(true);
     expect(app.includes("Stop the rotor to change speed")).toBe(false);
+    // Default measure is Displacement in μm pk-pk.
+    expect(app.includes("const DEFAULT_VIB_TYPE = 1")).toBe(true);
+    expect(app.includes("1: 1, // Displacement: μm pk-pk")).toBe(true);
     expect(app.includes("Fn1 ")).toBe(true);
     expect(help.includes("Single-plane balancing")).toBe(true);
     expect(help.includes("Two-plane rigid balancing")).toBe(true);

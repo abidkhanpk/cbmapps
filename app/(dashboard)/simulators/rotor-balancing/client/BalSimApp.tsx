@@ -47,6 +47,13 @@ const TIME_REMOVE_MASS = 590;
 
 const VELOCITY_UNITS = ["mm/s rms", "mm/s pk", "ips rms", "ips pk"];
 const DISPLACEMENT_UNITS = ["μm pk", "μm pk-pk", "mil pk", "mil pk-pk"];
+// Default measure (Abid, Dec 31 2026): Displacement in μm pk-pk.
+// Switching Measure returns to that type's default unit.
+const DEFAULT_VIB_TYPE = 1; // Displacement
+const DEFAULT_VIB_UNIT: Record<number, number> = {
+  0: 0, // Velocity: mm/s rms
+  1: 1, // Displacement: μm pk-pk
+};
 
 function abs(x: number, y: number, w?: number, h?: number): React.CSSProperties {
   return { position: "absolute", left: x, top: y, width: w, height: h };
@@ -98,8 +105,8 @@ export default function BalSimApp() {
   const [sliders, setSliders] = useState({ radius: 50, width: 50, sep: 100, axial: 25 });
   const [tfs, setTfs] = useState({ radius: 50, width: 50, sep: 100, axial: 25 });
 
-  const [vibType, setVibType] = useState(0);
-  const [vibUnit, setVibUnit] = useState(0);
+  const [vibType, setVibType] = useState(DEFAULT_VIB_TYPE);
+  const [vibUnit, setVibUnit] = useState(DEFAULT_VIB_UNIT[DEFAULT_VIB_TYPE]);
   const [b1Label, setB1Label] = useState<VibrationLabelState>({
     text: "--------",
     background: "rgb(255,255,255)",
@@ -706,7 +713,7 @@ export default function BalSimApp() {
   // BalSim.changeVibrationType
   const changeVibrationType = (index: number) => {
     setVibType(index);
-    setVibUnit(0);
+    setVibUnit(DEFAULT_VIB_UNIT[index] ?? 0);
   };
 
   // Finish: in-app report dialog with PDF download (replaces the
