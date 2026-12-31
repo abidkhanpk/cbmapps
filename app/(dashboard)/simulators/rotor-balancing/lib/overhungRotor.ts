@@ -76,7 +76,7 @@ export function overhungVibration(
     rotor,
     state.mountStiffnessSlider,
   );
-  const impedance = rotor.getBearingImpedance();
+  const impedance = rotor.getBearingImpedance(bearingNo);
   const force = toCartesian(rotor.getBearingForce(bearingNo, opSpeedRadPerSec));
   const z = toCartesian(impedance);
   const denom = z.re * z.re + z.im * z.im;
