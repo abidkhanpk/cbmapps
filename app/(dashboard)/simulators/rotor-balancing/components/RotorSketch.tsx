@@ -142,6 +142,21 @@ export default function RotorSketch({
     const deflect = (x: number): number => {
       if (!flex || (flex.mode1Amp === 0 && flex.mode2Amp === 0)) return 0;
       const u = (x - PED_W) / BearingSeparation;
+      if (rotor.isOverHung()) {
+        // Overhung shape: shaft pivots between the bearings, maximum
+        // deflection at the disc end, disc tilts with the slope.
+        const centreU =
+          (AxialStart + Width / 2.0) / BearingSeparation;
+        const shape =
+          u <= 1.0
+            ? -0.3 * (1.0 - u)
+            : Math.min(1.0, (u - 1.0) / Math.max(0.1, centreU - 1.0));
+        return (
+          flex.mode1Amp *
+          shape *
+          Math.cos(drawingAngle - (flex.mode1PhaseDeg * Math.PI) / 180.0)
+        );
+      }
       const a1 =
         flex.mode1Amp *
         Math.sin(Math.PI * u) *

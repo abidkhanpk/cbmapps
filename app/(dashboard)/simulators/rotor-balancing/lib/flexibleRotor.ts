@@ -285,7 +285,7 @@ export function flexAmplitudes(
     // Subtract the rigid-eccentricity baseline (0.7 of it) so the
     // visible bending decays to near zero well above the critical,
     // instead of holding the self-centred residual bow at full size.
-    const amp = Math.min(0.16, 0.02 * gate * Math.max(0, hMag - 0.7)) * weight;
+    const amp = Math.min(0.16, 0.02 * gate * Math.max(0, hMag - 1.0)) * weight;
     const phaseDeg =
       ((Math.atan2(h.im, h.re) + Math.atan2(force.im, force.re)) * 180.0) /
       Math.PI;
