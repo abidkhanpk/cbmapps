@@ -148,6 +148,16 @@
   cursor: default;
 }
 
+/* Display toggles at the right end of the tab row, outside the diagram */
+.balsim-tab-toggles {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 10px 4px 0;
+  background: transparent;
+}
+
 .balsim-tab-body {
   position: relative;
   height: 273px;

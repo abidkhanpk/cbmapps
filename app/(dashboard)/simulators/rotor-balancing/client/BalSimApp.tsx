@@ -797,19 +797,6 @@ export default function BalSimApp() {
           <div style={abs(462, 5, 73)} className="balsim-label">
             Side view
           </div>
-          <label
-            className="balsim-toggle"
-            style={abs(552, 2, 92, 18)}
-            title="Show the rotor flexing in its mode shapes in the flexible regime"
-          >
-            <input
-              type="checkbox"
-              checked={showFlex}
-              onChange={(e) => setShowFlex(e.target.checked)}
-            />
-            <span className="balsim-toggle-track" />
-            Flexing
-          </label>
           <div style={abs(6, 21, 638, 220)}>
             <RotorSketch
               rotor={rotor}
@@ -846,21 +833,12 @@ export default function BalSimApp() {
               }
             />
           </div>
-          <label className="balsim-toggle" style={abs(10, 240, 178, 18)}>
-            <input
-              type="checkbox"
-              checked={showMassFn}
-              onChange={(e) => setShowMassFn(e.target.checked)}
-            />
-            <span className="balsim-toggle-track" />
-            Show system properties
-          </label>
           {showMassFn && (
             <div
               style={{
-                ...abs(192, 243, 448, 15),
+                ...abs(10, 243, 630, 15),
                 color: "rgb(51,51,51)",
-                textAlign: "right",
+                textAlign: "center",
                 fontSize: 10.5,
                 whiteSpace: "nowrap",
               }}
@@ -883,6 +861,29 @@ export default function BalSimApp() {
                 {title}
               </button>
             ))}
+            <div className="balsim-tab-toggles">
+              <label className="balsim-toggle">
+                <input
+                  type="checkbox"
+                  checked={showMassFn}
+                  onChange={(e) => setShowMassFn(e.target.checked)}
+                />
+                <span className="balsim-toggle-track" />
+                Show system properties
+              </label>
+              <label
+                className="balsim-toggle"
+                title="Show the rotor flexing in its mode shapes in the flexible regime"
+              >
+                <input
+                  type="checkbox"
+                  checked={showFlex}
+                  onChange={(e) => setShowFlex(e.target.checked)}
+                />
+                <span className="balsim-toggle-track" />
+                Flexing
+              </label>
+            </div>
           </div>
           <div className="balsim-tab-body">
             {tab === 0 && (

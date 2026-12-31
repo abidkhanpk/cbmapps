@@ -272,6 +272,12 @@ describe("flexible rotor model", () => {
     expect(app.includes("<span>Low</span>")).toBe(true);
     expect(app.includes("<span>High</span>")).toBe(true);
     expect(app.includes("Show system properties")).toBe(true);
+    // Both display toggles sit in the tab row, outside the diagram,
+    // and the system-properties line is centred inside the diagram.
+    expect(app.indexOf("balsim-tab-toggles")).toBeGreaterThan(
+      app.indexOf("balsim-tabs"),
+    );
+    expect(app.includes("abs(10, 243, 630, 15)")).toBe(true);
     expect(app.includes("balsim-help-button")).toBe(true);
     expect(app.includes("changeBalanceSpeed")).toBe(true);
     expect(app.includes("Fn1 ")).toBe(true);
