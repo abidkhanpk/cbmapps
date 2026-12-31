@@ -50,11 +50,14 @@ describe("overhung flexible model", () => {
     expect(Math.abs(phaseDiff - 180)).toBeLessThan(30);
   });
 
-  it("flex amplitude zero below 0.80 Fn1, decays above Fn1", () => {
+  it("flex amplitude zero below 0.80 Fn1, ends at 1.20 Fn1", () => {
     const rotor = makeRotor();
+    rotor.addExcentricMass(new ExcentricMass(0.1, 0, 0.25, 0.5));
     expect(overhungFlexAmplitude(rotor, 30, state).amp).toBe(0);
     const peak = overhungFlexAmplitude(rotor, 40, state).amp;
-    const above = overhungFlexAmplitude(rotor, 80, state).amp;
-    expect(peak).toBeGreaterThan(above * 3);
+    expect(peak).toBeGreaterThan(0.05);
+    expect(overhungFlexAmplitude(rotor, 44, state).amp).toBeGreaterThan(0);
+    expect(overhungFlexAmplitude(rotor, 48, state).amp).toBe(0); // 1.20 Fn1
+    expect(overhungFlexAmplitude(rotor, 80, state).amp).toBe(0);
   });
 });

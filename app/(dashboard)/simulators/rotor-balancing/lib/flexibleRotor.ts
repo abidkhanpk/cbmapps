@@ -217,11 +217,82 @@ export function flexibleVibration(
   return rotor.applyMeasurementNoise(vib, noiseFactor);
 }
 
-// Visual flexing amplitudes for the sketch: how strongly each mode is
-// excited at the current speed, weighted by how the actual unbalance
-// force splits between in-phase (mode 1) and out-of-phase (mode 2).
-// Amplitude is in sketch metres (exaggerated, capped); phase is the
-// modal response phase so the shape flips above each critical.
+// Visual flexing amplitudes for the sketch. This is a mode-shape
+// display for the resonance zone the rotor is in, not a second
+// physics path: the readings always use the physical modal force
+// split in flexibleVibration above. Amplitude is in sketch metres
+// (exaggerated); phase is the modal response phase so the shape
+// flips above each critical.
+//
+// Resonance zone for the display: flexing fades in from 0.80 * Fn,
+// peaks at Fn, and fades back to exactly zero at the upper edge.
+// Damping sets the physical width of a resonance (half-power
+// bandwidth about 2 * zeta * Fn, Q = 1 / (2 * zeta)), so the upper
+// edge is the later of the standard amplified-vibration limit
+// 1.20 * Fn and the half-power edge (1 + zeta) * Fn. The second
+// term only takes over for zeta above 20% (mode 2 at high slider
+// settings). Above the zone the real shaft bow settles toward the
+// self-centred eccentricity; the display ends there so the shape
+// of the next mode is not masked by the previous mode's tail.
+export function resonanceZoneUpperRatio(zeta: number): number {
+  return Math.max(1.2, 1.0 + zeta);
+}
+
+function smoothstep(t: number): number {
+  const x = Math.min(1.0, Math.max(0.0, t));
+  return x * x * (3.0 - 2.0 * x);
+}
+
+export function resonanceZoneWindow(ratio: number, zeta: number): number {
+  if (ratio <= RIGID_BRANCH_MAX_RATIO) return 0.0;
+  if (ratio < 1.0) {
+    return smoothstep((ratio - RIGID_BRANCH_MAX_RATIO) / 0.2);
+  }
+  const upper = resonanceZoneUpperRatio(zeta);
+  if (ratio >= upper) return 0.0;
+  return 1.0 - smoothstep((ratio - 1.0) / (upper - 1.0));
+}
+
+// Peak visual deflection of one mode shape, in sketch metres. Both
+// modes share it so the S-shape is as visible as the arch even
+// though zeta2 (and therefore its lower peak amplification) is
+// higher; the damping still shapes how fast the display grows and
+// fades through the zone via the modal factor below.
+const FLEX_PEAK_AMP_M = 0.09;
+
+// Display amplitude of one mode before excitation weighting:
+// resonance-zone window times the modal amplification normalised
+// to its own peak, square-root compressed so the shape is visible
+// while approaching the critical, not only exactly on it.
+export function visualFlexAmplitude(ratio: number, zeta: number): number {
+  const window = resonanceZoneWindow(ratio, zeta);
+  if (window === 0.0) return 0.0;
+  const h = toCartesian(modalFactor(ratio, zeta));
+  const hMag = Math.sqrt(h.re ** 2 + h.im ** 2);
+  const peak = 1.0 / (2.0 * zeta);
+  const shape = Math.sqrt(
+    Math.min(1.0, Math.max(0.0, (hMag - 1.0) / Math.max(0.1, peak - 1.0))),
+  );
+  return FLEX_PEAK_AMP_M * window * shape;
+}
+
+// How much residual unbalance remains, 0..1, so a balanced rotor
+// stops flexing. Residual bearing-force magnitude is compared with
+// half the sum of the individual excentric forces (the value a
+// single centred unbalance gives); square-root compressed so a
+// partly corrected rotor still shows its shape.
+export function flexResidualScale(
+  rotor: RigidRotor,
+  omega: number,
+  residualForceMag: number,
+): number {
+  const total = rotor.getExcentricForceMagnitude(omega);
+  if (total <= 0.0) return 0.0;
+  const ratio = residualForceMag / (0.5 * total);
+  if (ratio < 0.0001) return 0.0;
+  return Math.sqrt(Math.min(1.0, Math.max(0.0, ratio)));
+}
+
 export interface FlexAmplitudes {
   mode1Amp: number;
   mode1PhaseDeg: number;
@@ -262,6 +333,7 @@ export function flexAmplitudes(
   const magOut = Math.sqrt(outOfPhase.re ** 2 + outOfPhase.im ** 2);
   const total = magIn + magOut;
   if (total === 0) return zero;
+  const residualScale = flexResidualScale(rotor, omega, total);
   const visual = (
     ratio: number,
     zeta: number,
@@ -269,23 +341,17 @@ export function flexAmplitudes(
     force: Cartesian,
   ) => {
     const h = toCartesian(modalFactor(ratio, zeta));
-    // Visual amplitude follows modal displacement magnitude |H|: peak
-    // at Fn, decaying above it toward the small self-centred residual.
-    // (Using |H-1| would wrongly keep full bending far above Fn,
-    // because H tends to -1 there, not 0.) The gate factor keeps the
-    // shape at zero in the rigid branch and grows it through 0.80..1.
-    const hMag = Math.sqrt(h.re ** 2 + h.im ** 2);
-    let gate: number;
-    if (ratio <= RIGID_BRANCH_MAX_RATIO) gate = 0.0;
-    else if (ratio >= 1.0) gate = 1.0;
-    else {
-      const t = (ratio - RIGID_BRANCH_MAX_RATIO) / (1.0 - RIGID_BRANCH_MAX_RATIO);
-      gate = t * t * (3.0 - 2.0 * t);
-    }
-    // Subtract the rigid-eccentricity baseline (0.7 of it) so the
-    // visible bending decays to near zero well above the critical,
-    // instead of holding the self-centred residual bow at full size.
-    const amp = Math.min(0.16, 0.02 * gate * Math.max(0, hMag - 1.0)) * weight;
+    // Excitation weighting with a visibility floor. Physically a
+    // pure static unbalance at midspan excites mode 2 almost not at
+    // all (it sits at that mode's node) and a pure couple excites
+    // mode 1 almost not at all, which left the S-shape invisible at
+    // Fn2 in the default static setup. The animation's job is to
+    // show the shape of the zone the rotor is in, so the physical
+    // weight still scales the shape but never below the floor. The
+    // readings are unaffected: they use the true force split.
+    const excitation = Math.sqrt(0.35 + 0.65 * weight);
+    const amp =
+      visualFlexAmplitude(ratio, zeta) * excitation * residualScale;
     const phaseDeg =
       ((Math.atan2(h.im, h.re) + Math.atan2(force.im, force.re)) * 180.0) /
       Math.PI;

@@ -4,7 +4,13 @@
 // exact original rigid code runs; only beyond it does this apply.
 import { Complex } from "./Complex";
 import type { RigidRotor } from "./RigidRotor";
-import { modalFactor, zeta2FromZeta1, type FlexibleState } from "./flexibleRotor";
+import {
+  flexResidualScale,
+  modalFactor,
+  visualFlexAmplitude,
+  zeta2FromZeta1,
+  type FlexibleState,
+} from "./flexibleRotor";
 
 const REFERENCE_MASS_KG = 241.71544365996223;
 // Calibrated so the default overhung geometry (span 1.0 m, disc centre
@@ -107,7 +113,9 @@ export function overhungVibration(
 }
 
 // Flexing amplitude for the sketch: disc-end maximum, phase flips
-// through Fn1, decays above it (same visual scaling as centre-hung).
+// through Fn1, and the display fades to zero at the upper edge of
+// the resonance zone (same visual scaling as centre-hung, including
+// stopping when the residual unbalance is corrected away).
 export function overhungFlexAmplitude(
   rotor: RigidRotor,
   runningSpeedHz: number,
@@ -117,15 +125,22 @@ export function overhungFlexAmplitude(
   const ratio = runningSpeedHz / fn1Hz;
   if (ratio <= 0.8) return { amp: 0, phaseDeg: 0 };
   const h = toCartesian(modalFactor(ratio, state.zeta1));
-  const hMag = Math.sqrt(h.re ** 2 + h.im ** 2);
-  let gate: number;
-  if (ratio >= 1.0) gate = 1.0;
-  else {
-    const t = (ratio - 0.8) / 0.2;
-    gate = t * t * (3.0 - 2.0 * t);
-  }
+  const omega = runningSpeedHz * 2.0 * Math.PI;
+  const force1 = toCartesian(rotor.getBearingForce(1, omega));
+  const force2 = toCartesian(rotor.getBearingForce(2, omega));
+  const residualForceMag =
+    Math.sqrt(
+      ((force1.re + force2.re) / 2.0) ** 2 +
+        ((force1.im + force2.im) / 2.0) ** 2,
+    ) +
+    Math.sqrt(
+      ((force1.re - force2.re) / 2.0) ** 2 +
+        ((force1.im - force2.im) / 2.0) ** 2,
+    );
   return {
-    amp: Math.min(0.16, 0.02 * gate * Math.max(0, hMag - 1.0)),
+    amp:
+      visualFlexAmplitude(ratio, state.zeta1) *
+      flexResidualScale(rotor, omega, residualForceMag),
     phaseDeg: (Math.atan2(h.im, h.re) * 180.0) / Math.PI,
   };
 }

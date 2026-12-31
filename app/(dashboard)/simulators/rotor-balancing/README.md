@@ -92,8 +92,14 @@ mass/Fn line. A speed spinner in the Balance tab supports modal runs
 just below each critical without erasing the job; it recomputes
 bearing impedance at the new speed and does not regenerate the
 initial unbalance. The sketch shows the rotor body itself flexing
-(mode 1 arch, mode 2 S-shape, oscillating at modal phase, amplitude
-weighted by in-phase/out-of-phase force split; Flexing toggle).
+(mode 1 arch, mode 2 S-shape, oscillating at modal phase; Flexing
+toggle). The animation is a resonance-zone mode-shape display: it
+fades in from 0.80 * Fn, peaks at Fn, and fades to zero at the
+upper zone edge max(1.20, 1 + zeta) * Fn, with a visibility floor
+so the S-shape shows at Fn2 even for static unbalance (which
+physically barely excites mode 2), scaled by residual unbalance so
+a corrected rotor stops flexing. Readings use the true modal force
+split throughout.
 Overhung flexible physics (cantilever modes,
 gyroscopic splitting) is a possible later phase.
 

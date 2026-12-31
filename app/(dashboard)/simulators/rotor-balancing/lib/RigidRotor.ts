@@ -344,6 +344,22 @@ export class RigidRotor {
     return force;
   }
 
+  // Sum of the individual excentric-force magnitudes (initial
+  // unbalance plus balancing masses), before phasor cancellation.
+  // Used only to scale the flexing animation by how much residual
+  // unbalance remains; it does not affect any reading.
+  getExcentricForceMagnitude(opSpeed: number): number {
+    const masses = [
+      this.UnbalanceMass1,
+      this.UnbalanceMass2,
+      ...this.BalancingMassList,
+    ];
+    return masses.reduce(
+      (sum, m) => sum + m.getMass() * m.getRadius() * opSpeed * opSpeed,
+      0,
+    );
+  }
+
   getBearingImpedance(bearingNo: number): Complex {
     const z = bearingNo === 1 ? this.Bearing1Z : this.Bearing2Z;
     return new Complex(z.getMag(), z.getAng());

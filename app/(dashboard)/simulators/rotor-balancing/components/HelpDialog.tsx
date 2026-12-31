@@ -188,6 +188,22 @@ export default function HelpDialog({ onClose }: { onClose: () => void }) {
             and Fn line). Default ζ1 is 8% — a well-damped training
             machine; lightly damped real machines can be 1–3%.
           </p>
+          <p>
+            <strong>Flexing animation:</strong> the sketch bends into
+            the mode shape of the resonance zone you are in — arch near
+            Fn1, S-shape near Fn2, disc-end deflection overhung. The
+            display fades in from 0.80 × Fn and back to zero at the
+            upper edge of the zone, 1.20 × Fn (later only if ζ is
+            above 20%, when the damping-defined half-power edge passes
+            1.20 × Fn), so one mode&apos;s tail does not mask the next
+            mode&apos;s shape. The shape is shown with a minimum
+            visibility in its zone even when the unbalance type excites
+            that mode weakly — a static unbalance at midspan sits at
+            mode 2&apos;s node and barely excites it physically. The
+            vibration readings always use the true modal excitation,
+            and the bending fades as you correct the residual
+            unbalance away.
+          </p>
 
           <h3>5. Modal (flexible) balancing, step by step</h3>
           <p>

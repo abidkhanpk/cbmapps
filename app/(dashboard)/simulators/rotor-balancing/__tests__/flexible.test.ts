@@ -12,6 +12,8 @@ import {
   isFlexibleBranch,
   modalFactor,
   naturalFrequencies,
+  resonanceZoneUpperRatio,
+  resonanceZoneWindow,
   zeta2FromZeta1,
 } from "../lib/flexibleRotor";
 
@@ -149,34 +151,65 @@ describe("flexible rotor model", () => {
     close(angleDiff(flex1.getAng(), flex2.getAng()), 180, 1e-6);
   });
 
-  it("flex amplitudes: zero rigid, arch at Fn1, S-mode weight from couple", () => {
+  it("flex amplitudes: arch at Fn1, S-shape at Fn2, zone ends at 1.20 Fn", () => {
+    // Static unbalance at midspan: physically excites mode 2 almost
+    // not at all, but the animation must still show the S-shape in
+    // the Fn2 zone, with no mode-1 arch tail masking it.
     const rotor = new RigidRotor();
     rotor.addExcentricMass(new ExcentricMass(0.1, 0, 0.25, 0.5));
     const state = { overhung: false, mountStiffnessSlider: 50, zeta1: 0.08 };
     const rigid = flexAmplitudes(rotor, 30, state);
     expect(rigid.mode1Amp).toBe(0);
+    expect(rigid.mode2Amp).toBe(0);
     const atFn1 = flexAmplitudes(rotor, 50, state);
-    expect(atFn1.mode1Amp).toBeGreaterThan(0.1);
-    expect(atFn1.mode2Amp).toBeLessThan(atFn1.mode1Amp * 0.2);
+    expect(atFn1.mode1Amp).toBeGreaterThan(0.08);
+    expect(atFn1.mode2Amp).toBe(0);
+    const staticAtFn2 = flexAmplitudes(rotor, 90, state);
+    expect(staticAtFn2.mode1Amp).toBe(0); // mode-1 zone ended at 60 Hz
+    expect(staticAtFn2.mode2Amp).toBeGreaterThan(0.04);
 
+    // A couple excites mode 2 physically, so its S-shape is larger
+    // than the static case's visibility-floor shape.
     const couple = new RigidRotor();
     couple.addExcentricMass(new ExcentricMass(0.1, 0, 0.0, 0.5));
     couple.addExcentricMass(new ExcentricMass(0.1, 180, 0.5, 0.5));
     const atFn2 = flexAmplitudes(couple, 90, state);
-    expect(atFn2.mode2Amp).toBeGreaterThan(0.05);
-    expect(atFn2.mode1Amp).toBeLessThan(atFn2.mode2Amp * 0.2);
+    expect(atFn2.mode2Amp).toBeGreaterThan(staticAtFn2.mode2Amp);
+    expect(atFn2.mode1Amp).toBe(0);
+
+    // A corrected (cancelled) unbalance stops flexing altogether.
+    const balanced = new RigidRotor();
+    balanced.addExcentricMass(new ExcentricMass(0.1, 0, 0.25, 0.5));
+    balanced.addExcentricMass(new ExcentricMass(0.1, 180, 0.25, 0.5));
+    expect(flexAmplitudes(balanced, 50, state).mode1Amp).toBe(0);
+    expect(flexAmplitudes(balanced, 90, state).mode2Amp).toBe(0);
   });
 
+  it("resonance zone window: 0.80 Fn in, damping-aware upper edge out", () => {
+    // Upper edge is the later of 1.20 Fn and the half-power edge
+    // (1 + zeta) Fn; the second only wins above zeta = 20%.
+    close(resonanceZoneUpperRatio(0.08), 1.2, 1e-12);
+    close(resonanceZoneUpperRatio(0.12), 1.2, 1e-12);
+    close(resonanceZoneUpperRatio(0.225), 1.225, 1e-12);
+    expect(resonanceZoneWindow(0.8, 0.08)).toBe(0);
+    close(resonanceZoneWindow(1.0, 0.08), 1.0, 1e-12);
+    expect(resonanceZoneWindow(1.1, 0.08)).toBeGreaterThan(0);
+    expect(resonanceZoneWindow(1.2, 0.08)).toBe(0);
+    expect(resonanceZoneWindow(1.5, 0.08)).toBe(0);
+    expect(resonanceZoneWindow(1.21, 0.225)).toBeGreaterThan(0);
+    expect(resonanceZoneWindow(1.225, 0.225)).toBe(0);
+  });
 
-  it("flex amplitude decays past the critical and phase flips", () => {
+  it("flex amplitude ends after the resonance zone and phase flips", () => {
     const rotor = new RigidRotor();
     rotor.addExcentricMass(new ExcentricMass(0.1, 0, 0.25, 0.5));
     const state = { overhung: false, mountStiffnessSlider: 50, zeta1: 0.08 };
     const at = (hz: number) => flexAmplitudes(rotor, hz, state);
     expect(at(40).mode1Amp).toBe(0); // 0.80 Fn1 boundary
-    expect(at(50).mode1Amp).toBeGreaterThan(at(62.5).mode1Amp); // Fn vs 1.25 Fn
-    expect(at(62.5).mode1Amp).toBeGreaterThan(at(100).mode1Amp); // vs 2 Fn
-    expect(at(100).mode1Amp).toBeLessThan(at(50).mode1Amp * 0.3);
+    expect(at(50).mode1Amp).toBeGreaterThan(at(55).mode1Amp); // Fn vs 1.10 Fn
+    expect(at(55).mode1Amp).toBeGreaterThan(0);
+    expect(at(60).mode1Amp).toBe(0); // 1.20 Fn1: zone finished
+    expect(at(100).mode1Amp).toBe(0);
     // Phase: near 0 below, about -90 at Fn, approaching -180 above.
     expect(angleDiff(at(45).mode1PhaseDeg, 0)).toBeLessThan(45);
     expect(angleDiff(at(50).mode1PhaseDeg, 270)).toBeLessThan(5);
