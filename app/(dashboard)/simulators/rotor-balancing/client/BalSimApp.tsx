@@ -26,6 +26,10 @@ import {
   ZETA_MAX_PERCENT,
   ZETA_MIN_PERCENT,
 } from "../lib/flexibleRotor";
+import {
+  overhungFlexAmplitude,
+  overhungFrequencies,
+} from "../lib/overhungRotor";
 import MassAddDialog from "../components/MassAddDialog";
 import SpinnerInput from "../components/SpinnerInput";
 import { dialogKeyDown } from "../components/dialogKeyboard";
@@ -382,7 +386,17 @@ export default function BalSimApp() {
     const mass =
       "Rotor mass: " + hashOneDecimalFormat(rotor.getTotalMass() * massFactor) + units;
     if (rotor.isOverHung()) {
-      return mass + " · Fn: n/a (overhung)";
+      const oh = overhungFrequencies(rotor, mountStiffness);
+      return (
+        mass +
+        " · Fn1 " + oh.fn1Hz.toFixed(1) + " Hz (" +
+        Math.round(oh.fn1Hz * 60) + " rpm)" +
+        (oh.fnTiltHz !== null
+          ? " · Fn tilt " + oh.fnTiltHz.toFixed(1) + " Hz (" +
+            Math.round(oh.fnTiltHz * 60) + " rpm)"
+          : "") +
+        " · ζ1 " + zetaPercent.toFixed(1) + "%"
+      );
     }
     const { fn1Hz, fn2Hz } = naturalFrequencies(
       rotor.getTotalMass(),
@@ -403,7 +417,14 @@ export default function BalSimApp() {
   // Log line for the flexible regime; null in the rigid branch so the
   // rigid log stays exactly as the original.
   const flexibleLogLine = (speedRpm: number): string | null => {
-    if (rotor.isOverHung()) return null;
+    if (rotor.isOverHung()) {
+      const oh = overhungFrequencies(rotor, mountStiffness);
+      if (speedRpm / 60.0 <= 0.8 * oh.fn1Hz) return null;
+      return (
+        "Flexible regime (overhung): Fn1 " + oh.fn1Hz.toFixed(1) +
+        " Hz, ζ1 " + zetaPercent.toFixed(1) + "%"
+      );
+    }
     const { fn1Hz, fn2Hz } = naturalFrequencies(
       rotor.getTotalMass(),
       mountStiffness,
@@ -499,8 +520,12 @@ export default function BalSimApp() {
   // the simulated 67 s / 244 s job-time charges in proportion). Ramp
   // off: 3 s each way, still not instant.
   const logCriticalCrossings = (prevRpm: number, nextRpm: number) => {
-    if (rotor.isOverHung()) return;
-    const { fn1Hz, fn2Hz } = naturalFrequencies(
+    const { fn1Hz, fn2Hz } = rotor.isOverHung()
+      ? (() => {
+          const oh = overhungFrequencies(rotor, mountStiffnessRef.current);
+          return { fn1Hz: oh.fn1Hz, fn2Hz: oh.fnTiltHz ?? Number.POSITIVE_INFINITY };
+        })()
+      : naturalFrequencies(
       rotor.getTotalMass(),
       mountStiffnessRef.current,
       rotor.getBearingSeparation(),
@@ -794,11 +819,29 @@ export default function BalSimApp() {
               turningSense={turningSense}
               flex={
                 showFlex && phase !== "stopped"
-                  ? flexAmplitudes(rotor, actualSpeed / 60.0, {
-                      overhung: rotor.isOverHung(),
-                      mountStiffnessSlider: mountStiffness,
-                      zeta1: zetaPercent / 100.0,
-                    })
+                  ? rotor.isOverHung()
+                    ? (() => {
+                        const oh = overhungFlexAmplitude(
+                          rotor,
+                          actualSpeed / 60.0,
+                          {
+                            overhung: true,
+                            mountStiffnessSlider: mountStiffness,
+                            zeta1: zetaPercent / 100.0,
+                          },
+                        );
+                        return {
+                          mode1Amp: oh.amp,
+                          mode1PhaseDeg: oh.phaseDeg,
+                          mode2Amp: 0,
+                          mode2PhaseDeg: 0,
+                        };
+                      })()
+                    : flexAmplitudes(rotor, actualSpeed / 60.0, {
+                        overhung: false,
+                        mountStiffnessSlider: mountStiffness,
+                        zeta1: zetaPercent / 100.0,
+                      })
                   : null
               }
             />

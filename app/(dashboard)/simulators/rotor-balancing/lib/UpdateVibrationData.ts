@@ -12,6 +12,7 @@ import {
   rotorCentreU,
   type FlexibleState,
 } from "./flexibleRotor";
+import { overhungFrequencies, overhungVibration } from "./overhungRotor";
 
 export interface VibrationLabelState {
   text: string;
@@ -55,7 +56,21 @@ export class UpdateVibrationData {
   // lib/flexibleRotor.ts. Centre-hung only, beyond 0.80 * Fn1.
   private bearingDisplacement(bearingNo: number, errorFactor: number): Complex {
     const state = this.getFlexibleState?.();
-    if (state) {
+    if (state && state.overhung) {
+      const { fn1Hz } = overhungFrequencies(
+        this.rotor,
+        state.mountStiffnessSlider,
+      );
+      if (this.opSpeed / (2.0 * Math.PI) > 0.8 * fn1Hz) {
+        return overhungVibration(
+          this.rotor,
+          bearingNo,
+          this.opSpeed,
+          errorFactor,
+          state,
+        );
+      }
+    } else if (state) {
       const { fn1Hz } = naturalFrequencies(
         this.rotor.getTotalMass(),
         state.mountStiffnessSlider,

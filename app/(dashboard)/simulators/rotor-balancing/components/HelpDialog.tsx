@@ -149,11 +149,22 @@ export default function HelpDialog({ onClose }: { onClose: () => void }) {
           <p>
             Below about 0.80 × Fn1 the rotor behaves rigidly and this
             simulator uses its original rigid physics exactly. Beyond that
-            (centre-hung mounting only) the flexible model applies: mode 1
-            drives both bearings in-phase, mode 2 out-of-phase. Overhung
-            mounting always uses the rigid model in this version, because
-            overhung mode shapes and gyroscopic effects are different
-            physics.
+            the flexible model applies. Centre-hung: mode 1 drives both
+            bearings in-phase, mode 2 out-of-phase. Overhung: the disc
+            mode drives the bearings out-of-phase with the near bearing
+            larger (lever rule), maximum deflection at the disc end.
+          </p>
+          <p>
+            <strong>Overhung balancing:</strong> even pure static
+            unbalance reads out-of-phase at the bearings — do not mistake
+            it for a couple. Correct mainly in the disc plane; use a
+            couple across the rotor width only for tilt. Through Fn1
+            both bearings peak together and phase flips about 180°. A
+            thin disc has no second synchronous critical: gyroscopic
+            stiffening lifts the tilt branch faster than speed rises.
+            A wide rotor can show a tilt critical (shown in the footer
+            when it exists); balance it with a couple set just below it,
+            after Fn1 is corrected.
           </p>
           <p>
             <strong>Phase through a critical:</strong> well below it, the
